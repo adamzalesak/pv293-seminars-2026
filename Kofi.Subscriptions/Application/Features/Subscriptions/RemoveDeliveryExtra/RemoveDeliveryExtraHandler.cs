@@ -1,14 +1,10 @@
-using Kofi.Common.Abstractions;
-using Kofi.Subscriptions.Application.Repositories;
+using Kofi.Subscriptions.Domain.Subscriptions;
+using Wolverine.Persistence;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.RemoveDeliveryExtra;
 
-public class RemoveDeliveryExtraHandler(ISubscriptionRepository subscriptions) : ICommandHandler<RemoveDeliveryExtraCommand>
+public static class RemoveDeliveryExtraHandler
 {
-    public async Task Handle(RemoveDeliveryExtraCommand command, CancellationToken ct)
-    {
-        var subscription = await subscriptions.GetById(command.SubscriptionId) ?? throw new NotFoundException("Subscription not found");
-
+    public static void Handle(RemoveDeliveryExtraCommand command, [Entity] Subscription subscription) =>
         subscription.RemoveExtra(command.DeliveryId, command.ProductId);
-    }
 }

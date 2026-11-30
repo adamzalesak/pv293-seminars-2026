@@ -7,6 +7,4 @@
 
 export interface ActivateSubscriptionResponse {
   status: string;
-  /** @nullable */
-  cardSetupStatus: string | null;
 }

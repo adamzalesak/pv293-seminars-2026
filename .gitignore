@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Wolverine handler code from `dotnet run -- codegen write`
+**/Internal/Generated/

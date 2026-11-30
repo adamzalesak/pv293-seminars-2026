@@ -13,6 +13,7 @@ import {
   usePostProductsIdDeactivate,
   usePostProductsIdDiscontinue,
   usePostProductsIdRestock,
+  usePutProductsIdShelfLocation,
   usePutProductsId,
   usePutProductsIdPrice,
 } from '@/api/generated/endpoints'
@@ -53,7 +54,7 @@ export const Route = createFileRoute('/admin/products')({
   component: AdminProducts,
 })
 
-type Action = { kind: 'edit' | 'price' | 'restock' | 'deactivate'; product: ProductSummary } | null
+type Action = { kind: 'edit' | 'price' | 'restock' | 'shelf' | 'deactivate'; product: ProductSummary } | null
 
 function AdminProducts() {
   const products = useGetProducts(allProducts)
@@ -114,6 +115,7 @@ function AdminProducts() {
                         <DropdownMenuItem onSelect={() => setAction({ kind: 'edit', product: p })}>Edit details</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setAction({ kind: 'price', product: p })}>Change price</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setAction({ kind: 'restock', product: p })}>Restock</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setAction({ kind: 'shelf', product: p })}>Move to another shelf</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         {p.status === 'Active' && (
                           <DropdownMenuItem disabled={discontinue.isPending} onSelect={() => discontinue.mutate({ id: p.id! })}>
@@ -142,6 +144,7 @@ function AdminProducts() {
       {action?.kind === 'edit' && <EditProductDialog product={action.product} onClose={() => setAction(null)} />}
       {action?.kind === 'price' && <PriceDialog product={action.product} onClose={() => setAction(null)} />}
       {action?.kind === 'restock' && <RestockDialog product={action.product} onClose={() => setAction(null)} />}
+      {action?.kind === 'shelf' && <ShelfDialog product={action.product} onClose={() => setAction(null)} />}
       {action?.kind === 'deactivate' && <DeactivateDialog product={action.product} onClose={() => setAction(null)} />}
     </>
   )
@@ -151,7 +154,6 @@ const productSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name.'),
   description: z.string().trim(),
   price: z.coerce.number<string>().positive('Enter a price above zero.'),
-  stockQuantity: z.coerce.number<string>().int('Enter a whole number.').min(0, 'Stock can’t be negative.'),
   origin: z.string().trim(),
   roastedOn: z.string(),
 })
@@ -160,7 +162,7 @@ function CreateProductDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const onDone = useOnDone()
   const form = useForm({
     resolver: zodResolver(productSchema),
-    defaultValues: { name: '', description: '', price: '', stockQuantity: '0', origin: '', roastedOn: '' },
+    defaultValues: { name: '', description: '', price: '', origin: '', roastedOn: '' },
   })
   const create = usePostProducts({ mutation: onDone('Product added', '/products') })
   const err = form.formState.errors
@@ -201,11 +203,6 @@ function CreateProductDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 <Input id="p-price" inputMode="decimal" {...form.register('price')} />
                 <FieldError errors={[err.price]} />
               </Field>
-              <Field data-invalid={!!err.stockQuantity}>
-                <FieldLabel htmlFor="p-stock">Stock</FieldLabel>
-                <Input id="p-stock" inputMode="numeric" {...form.register('stockQuantity')} />
-                <FieldError errors={[err.stockQuantity]} />
-              </Field>
               <Field>
                 <FieldLabel htmlFor="p-origin">Origin</FieldLabel>
                 <Input id="p-origin" {...form.register('origin')} />
@@ -215,7 +212,7 @@ function CreateProductDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 <Input id="p-roasted" type="date" {...form.register('roastedOn')} />
               </Field>
             </div>
-            <FieldDescription>Leave origin and roast date empty for brewing kit.</FieldDescription>
+            <FieldDescription>Leave origin and roast date empty for brewing kit. Stock starts empty; restock it once it’s added.</FieldDescription>
           </FieldGroup>
           <DialogFooter className="mt-6">
             <Button type="submit" disabled={create.isPending}>
@@ -396,6 +393,38 @@ function RestockDialog({ product, onClose }: { product: ProductSummary; onClose:
       onSubmit={(quantity) => restock.mutate({ id: product.id!, data: { quantity } }, { onSuccess: onClose })}
       onClose={onClose}
     />
+  )
+}
+
+function ShelfDialog({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
+  const onDone = useOnDone()
+  const move = usePutProductsIdShelfLocation({ mutation: onDone('Moved to another shelf', '/products') })
+  const [shelf, setShelf] = useState('')
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Move to another shelf</DialogTitle>
+          <DialogDescription>{product.name}</DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            move.mutate({ id: product.id!, data: { shelfLocation: shelf.trim() } }, { onSuccess: onClose })
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor="shelf-location">Shelf</FieldLabel>
+            <Input id="shelf-location" placeholder="B-04" autoFocus value={shelf} onChange={(e) => setShelf(e.target.value)} />
+          </Field>
+          <DialogFooter className="mt-6">
+            <Button type="submit" disabled={shelf.trim() === '' || move.isPending}>
+              Move
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

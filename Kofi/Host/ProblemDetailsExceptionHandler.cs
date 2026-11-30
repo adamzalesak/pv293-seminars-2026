@@ -4,6 +4,7 @@ using Kofi.Common.Domain;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Persistence;
 
 namespace Kofi.Host;
 
@@ -31,6 +32,12 @@ public class ProblemDetailsExceptionHandler(
                 Status = StatusCodes.Status400BadRequest,
                 Title = "Request cannot be processed",
                 Detail = rule.Message,
+            },
+            // [Entity] found nothing to load.
+            RequiredDataMissingException => new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Not found",
             },
             NotFoundException notFound => new ProblemDetails
             {

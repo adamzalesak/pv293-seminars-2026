@@ -1,6 +1,6 @@
 # ADR-0004: One database transaction per command
 
-**Status:** Accepted (Seminar 2)
+**Status:** Accepted (Seminar 2), refined by [ADR-0013](0013-one-transaction-per-module-messages-between-modules.md)
 
 ## Context
 

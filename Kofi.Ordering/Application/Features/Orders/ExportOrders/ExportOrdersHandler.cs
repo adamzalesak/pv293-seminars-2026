@@ -1,16 +1,14 @@
 using System.Text;
-using Kofi.Common.Abstractions;
 using Kofi.Ordering.Application.Features.Orders.GetOrders;
-using MediatR;
+using Wolverine;
 
 namespace Kofi.Ordering.Application.Features.Orders.ExportOrders;
 
-public class ExportOrdersHandler(IMediator mediator) : IQueryHandler<ExportOrdersQuery, string>
+public static class ExportOrdersHandler
 {
-    public async Task<string> Handle(ExportOrdersQuery query, CancellationToken ct)
+    public static async Task<string> Handle(ExportOrdersQuery query, IMessageBus bus, CancellationToken ct)
     {
-        var list = await mediator.Send(
-            new GetOrdersQuery { From = query.From, SortBy = "date" }, ct);
+        var list = await bus.InvokeAsync<List<OrderSummary>>(new GetOrdersQuery { From = query.From, SortBy = "date" }, ct);
 
         var csv = new StringBuilder();
         csv.AppendLine("Id;Customer;Status;CreatedAt;Total");

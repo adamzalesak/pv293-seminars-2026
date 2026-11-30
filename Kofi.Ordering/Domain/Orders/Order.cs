@@ -45,6 +45,37 @@ public class Order : AggregateRoot
         return order;
     }
 
+    // A web order: saved first, then the stock is reserved by message. Its
+    // goods are not set aside yet, so it cannot be paid for.
+    public static Order Place(Guid id, Guid customerId, string name, Email email, ShippingAddress address, DateTime now,
+        IEnumerable<OrderItem> items, AppliedCoupon? coupon)
+    {
+        var order = Create(id, customerId, name, email, address, now, items, coupon);
+        order.Status = OrderStatus.Pending;
+        order.Raise(new OrderPlaced(id));
+        return order;
+    }
+
+    public void Confirm()
+    {
+        if (Status != OrderStatus.Pending)
+        {
+            throw new DomainRuleException("Only a pending order can be confirmed.");
+        }
+
+        Status = OrderStatus.New;
+    }
+
+    public void Reject()
+    {
+        if (Status != OrderStatus.Pending)
+        {
+            throw new DomainRuleException("Only a pending order can be rejected.");
+        }
+
+        Status = OrderStatus.Rejected;
+    }
+
     private void EnsureEditable()
     {
         if (Status != OrderStatus.New || PaymentId != null)
@@ -136,9 +167,14 @@ public class Order : AggregateRoot
 
     public void Cancel()
     {
-        if (Status is OrderStatus.Cancelled or OrderStatus.Shipped)
+        if (Status is OrderStatus.Cancelled or OrderStatus.Shipped or OrderStatus.Rejected)
         {
             throw new DomainRuleException("This order cannot be cancelled.");
+        }
+
+        if (Status == OrderStatus.Pending)
+        {
+            throw new DomainRuleException("The order is still waiting for its stock; try again in a moment.");
         }
 
         Status = OrderStatus.Cancelled;

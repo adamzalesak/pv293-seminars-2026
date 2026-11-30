@@ -1,3 +1,4 @@
+using JasperFx;
 using System.Reflection;
 using Kofi;
 using Kofi.Catalog;
@@ -8,14 +9,14 @@ using Kofi.Warehouse;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddKofiHost();
+var kofidb = builder.Configuration.GetConnectionString("kofidb")!;
 var moduleAssemblies = new List<Assembly>();
-builder.Services.AddWarehouseModule(moduleAssemblies);
-builder.Services.AddOrderingModule(moduleAssemblies);
-builder.Services.AddSubscriptionsModule(moduleAssemblies);
-builder.Services.AddMarketingModule(moduleAssemblies);
+builder.Services.AddWarehouseModule(kofidb, moduleAssemblies);
+builder.Services.AddOrderingModule(kofidb, moduleAssemblies);
+builder.Services.AddSubscriptionsModule(kofidb, moduleAssemblies);
+builder.Services.AddMarketingModule(kofidb, moduleAssemblies);
 // Catalog comes last: it loads its copy of the subscriptions after they are seeded.
-builder.Services.AddCatalogModule(moduleAssemblies);
-builder.Services.AddKofiPipeline(moduleAssemblies);
+builder.Services.AddCatalogModule(kofidb, moduleAssemblies);
 builder.AddKofiMessaging(moduleAssemblies);
 
 var app = builder.Build();
@@ -24,6 +25,11 @@ app.MapWarehouseModule();
 app.MapOrderingModule();
 app.MapSubscriptionsModule();
 app.MapMarketingModule();
-app.MapCatalogModule();
-await app.InitializeModulesAsync();
-app.Run();
+// `dotnet run -- codegen write` writes the code Wolverine generates for every
+// handler into Internal/Generated; without arguments the API starts.
+if (args.Length == 0)
+{
+    await app.InitializeModulesAsync();
+}
+
+return await app.RunJasperFxCommands(args);

@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Ordering.Application.Features.Orders.CreateOrder;
 
-public record CreateOrderCommand : ICommand<CreateOrderResponse>
+public record CreateOrderCommand
 {
     public string CustomerName { get; init; } = "";
     public string Street { get; init; } = "";

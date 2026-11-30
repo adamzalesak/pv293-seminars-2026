@@ -1,17 +1,16 @@
 using Kofi.Common.Abstractions;
 using Kofi.Common.Services;
-using Kofi.Ordering.Application.Repositories;
+using Kofi.Ordering.Application.Persistence;
 using Kofi.Ordering.Domain.Orders;
 
 namespace Kofi.Ordering.Application.Features.Orders.ConfirmOrderPayment;
 
-public class ConfirmOrderPaymentHandler(
-    IOrderRepository orders,
-    IPaymentGatewayClient payments) : ICommandHandler<ConfirmOrderPaymentCommand, ConfirmOrderPaymentResponse>
+public static class ConfirmOrderPaymentHandler
 {
-    public async Task<ConfirmOrderPaymentResponse> Handle(ConfirmOrderPaymentCommand command, CancellationToken ct)
+    public static async Task<ConfirmOrderPaymentResponse> Handle(ConfirmOrderPaymentCommand command, OrderingDbContext db,
+        IPaymentGatewayClient payments, CancellationToken ct)
     {
-        var order = await orders.GetById(command.Id);
+        var order = await db.Orders.FindAsync([command.Id], ct);
         if (order == null || order.PaymentId != command.PaymentId)
         {
             throw new NotFoundException("Unknown payment");

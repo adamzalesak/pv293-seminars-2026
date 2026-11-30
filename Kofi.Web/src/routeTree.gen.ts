@@ -33,7 +33,6 @@ import { Route as ShopCustomerSubscriptionsIndexRouteImport } from './routes/_sh
 import { Route as ShopCustomerOrdersOrderIdIndexRouteImport } from './routes/_shop/_customer/orders.$orderId.index'
 import { Route as ShopCustomerOrdersOrderIdPaymentReturnRouteImport } from './routes/_shop/_customer/orders.$orderId.payment-return'
 import { Route as ShopCustomerSubscriptionsSubscriptionIdIndexRouteImport } from './routes/_shop/_customer/subscriptions.$subscriptionId.index'
-import { Route as ShopCustomerSubscriptionsSubscriptionIdCardReturnRouteImport } from './routes/_shop/_customer/subscriptions.$subscriptionId.card-return'
 
 const ShopRoute = ShopRouteImport.update({
   id: '/_shop',
@@ -160,12 +159,6 @@ const ShopCustomerSubscriptionsSubscriptionIdIndexRoute =
     path: '/subscriptions/$subscriptionId/',
     getParentRoute: () => ShopCustomerRoute,
   } as any)
-const ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute =
-  ShopCustomerSubscriptionsSubscriptionIdCardReturnRouteImport.update({
-    id: '/subscriptions/$subscriptionId/card-return',
-    path: '/subscriptions/$subscriptionId/card-return',
-    getParentRoute: () => ShopCustomerRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof ShopIndexRoute
@@ -188,7 +181,6 @@ export interface FileRoutesByFullPath {
   '/orders/': typeof ShopCustomerOrdersIndexRoute
   '/subscriptions/': typeof ShopCustomerSubscriptionsIndexRoute
   '/orders/$orderId/payment-return': typeof ShopCustomerOrdersOrderIdPaymentReturnRoute
-  '/subscriptions/$subscriptionId/card-return': typeof ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute
   '/orders/$orderId/': typeof ShopCustomerOrdersOrderIdIndexRoute
   '/subscriptions/$subscriptionId/': typeof ShopCustomerSubscriptionsSubscriptionIdIndexRoute
 }
@@ -212,7 +204,6 @@ export interface FileRoutesByTo {
   '/orders': typeof ShopCustomerOrdersIndexRoute
   '/subscriptions': typeof ShopCustomerSubscriptionsIndexRoute
   '/orders/$orderId/payment-return': typeof ShopCustomerOrdersOrderIdPaymentReturnRoute
-  '/subscriptions/$subscriptionId/card-return': typeof ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute
   '/orders/$orderId': typeof ShopCustomerOrdersOrderIdIndexRoute
   '/subscriptions/$subscriptionId': typeof ShopCustomerSubscriptionsSubscriptionIdIndexRoute
 }
@@ -240,7 +231,6 @@ export interface FileRoutesById {
   '/_shop/_customer/orders/': typeof ShopCustomerOrdersIndexRoute
   '/_shop/_customer/subscriptions/': typeof ShopCustomerSubscriptionsIndexRoute
   '/_shop/_customer/orders/$orderId/payment-return': typeof ShopCustomerOrdersOrderIdPaymentReturnRoute
-  '/_shop/_customer/subscriptions/$subscriptionId/card-return': typeof ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute
   '/_shop/_customer/orders/$orderId/': typeof ShopCustomerOrdersOrderIdIndexRoute
   '/_shop/_customer/subscriptions/$subscriptionId/': typeof ShopCustomerSubscriptionsSubscriptionIdIndexRoute
 }
@@ -267,7 +257,6 @@ export interface FileRouteTypes {
     | '/orders/'
     | '/subscriptions/'
     | '/orders/$orderId/payment-return'
-    | '/subscriptions/$subscriptionId/card-return'
     | '/orders/$orderId/'
     | '/subscriptions/$subscriptionId/'
   fileRoutesByTo: FileRoutesByTo
@@ -291,7 +280,6 @@ export interface FileRouteTypes {
     | '/orders'
     | '/subscriptions'
     | '/orders/$orderId/payment-return'
-    | '/subscriptions/$subscriptionId/card-return'
     | '/orders/$orderId'
     | '/subscriptions/$subscriptionId'
   id:
@@ -318,7 +306,6 @@ export interface FileRouteTypes {
     | '/_shop/_customer/orders/'
     | '/_shop/_customer/subscriptions/'
     | '/_shop/_customer/orders/$orderId/payment-return'
-    | '/_shop/_customer/subscriptions/$subscriptionId/card-return'
     | '/_shop/_customer/orders/$orderId/'
     | '/_shop/_customer/subscriptions/$subscriptionId/'
   fileRoutesById: FileRoutesById
@@ -498,13 +485,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShopCustomerSubscriptionsSubscriptionIdIndexRouteImport
       parentRoute: typeof ShopCustomerRoute
     }
-    '/_shop/_customer/subscriptions/$subscriptionId/card-return': {
-      id: '/_shop/_customer/subscriptions/$subscriptionId/card-return'
-      path: '/subscriptions/$subscriptionId/card-return'
-      fullPath: '/subscriptions/$subscriptionId/card-return'
-      preLoaderRoute: typeof ShopCustomerSubscriptionsSubscriptionIdCardReturnRouteImport
-      parentRoute: typeof ShopCustomerRoute
-    }
   }
 }
 
@@ -515,7 +495,6 @@ interface ShopCustomerRouteChildren {
   ShopCustomerOrdersIndexRoute: typeof ShopCustomerOrdersIndexRoute
   ShopCustomerSubscriptionsIndexRoute: typeof ShopCustomerSubscriptionsIndexRoute
   ShopCustomerOrdersOrderIdPaymentReturnRoute: typeof ShopCustomerOrdersOrderIdPaymentReturnRoute
-  ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute: typeof ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute
   ShopCustomerOrdersOrderIdIndexRoute: typeof ShopCustomerOrdersOrderIdIndexRoute
   ShopCustomerSubscriptionsSubscriptionIdIndexRoute: typeof ShopCustomerSubscriptionsSubscriptionIdIndexRoute
 }
@@ -528,8 +507,6 @@ const ShopCustomerRouteChildren: ShopCustomerRouteChildren = {
   ShopCustomerSubscriptionsIndexRoute: ShopCustomerSubscriptionsIndexRoute,
   ShopCustomerOrdersOrderIdPaymentReturnRoute:
     ShopCustomerOrdersOrderIdPaymentReturnRoute,
-  ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute:
-    ShopCustomerSubscriptionsSubscriptionIdCardReturnRoute,
   ShopCustomerOrdersOrderIdIndexRoute: ShopCustomerOrdersOrderIdIndexRoute,
   ShopCustomerSubscriptionsSubscriptionIdIndexRoute:
     ShopCustomerSubscriptionsSubscriptionIdIndexRoute,

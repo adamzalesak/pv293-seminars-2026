@@ -8,11 +8,11 @@ using Kofi.Ordering.Application.Features.Orders.GetOrderDetail;
 using Kofi.Ordering.Application.Features.Orders.GetOrders;
 using Kofi.Ordering.Application.Features.Orders.MarkOrderShipped;
 using Kofi.Ordering.Application.Features.Orders.RemoveItemFromOrder;
-using Kofi.Ordering.Application.Features.Orders.ResendOrderConfirmation;
+using Kofi.Ordering.Application.Features.Orders.SendOrderConfirmation;
 using Kofi.Ordering.Application.Features.Orders.StartOrderPayment;
 using Kofi.Ordering.Application.Features.Orders.UpdateShippingAddress;
-using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Wolverine;
 
 namespace Kofi.Ordering.API.Endpoints;
 
@@ -23,48 +23,48 @@ public static class OrderEndpoints
         var orders = app.MapGroup("/orders").WithTags("Orders").RequireAuthorization();
 
         orders.MapGet("", async Task<Ok<List<OrderSummary>>> (
-                IMediator mediator, bool? onlyPaid, DateTime? from, string? sortBy) =>
-            TypedResults.Ok(await mediator.Send(new GetOrdersQuery
+                IMessageBus bus, bool? onlyPaid, DateTime? from, string? sortBy) =>
+            TypedResults.Ok(await bus.InvokeAsync<List<OrderSummary>>(new GetOrdersQuery
             {
                 OnlyPaid = onlyPaid,
                 From = from,
                 SortBy = sortBy,
             })));
 
-        orders.MapGet("/export", async Task<ContentHttpResult> (IMediator mediator, DateTime? from) =>
-                TypedResults.Text(await mediator.Send(new ExportOrdersQuery { From = from }), "text/csv"))
+        orders.MapGet("/export", async Task<ContentHttpResult> (IMessageBus bus, DateTime? from) =>
+                TypedResults.Text(await bus.InvokeAsync<string>(new ExportOrdersQuery { From = from }), "text/csv"))
             .RequireAuthorization(Roles.Administrator);
 
-        orders.MapGet("/stats/{status}", async Task<Ok<OrderCountResponse>> (IMediator mediator, string status) =>
+        orders.MapGet("/stats/{status}", async Task<Ok<OrderCountResponse>> (IMessageBus bus, string status) =>
                 TypedResults.Ok(new OrderCountResponse(
-                    status, await mediator.Send(new GetOrderCountByStatusQuery { Status = status }))))
+                    status, await bus.InvokeAsync<int>(new GetOrderCountByStatusQuery { Status = status }))))
             .RequireAuthorization(Roles.Administrator);
 
-        orders.MapGet("/{id:guid}", async Task<Results<Ok<OrderDetail>, NotFound>> (IMediator mediator, Guid id) =>
+        orders.MapGet("/{id:guid}", async Task<Results<Ok<OrderDetail>, NotFound>> (IMessageBus bus, Guid id) =>
         {
-            var detail = await mediator.Send(new GetOrderDetailQuery { Id = id });
+            var detail = await bus.InvokeAsync<OrderDetail?>(new GetOrderDetailQuery { Id = id });
             return detail == null ? TypedResults.NotFound() : TypedResults.Ok(detail);
         });
 
-        orders.MapPost("", async Task<Created<CreateOrderResponse>> (IMediator mediator, CreateOrderCommand command) =>
+        orders.MapPost("", async Task<Created<CreateOrderResponse>> (IMessageBus bus, CreateOrderCommand command) =>
             {
-                var order = await mediator.Send(command);
+                var order = await bus.InvokeAsync<CreateOrderResponse>(command);
                 return TypedResults.Created($"/orders/{order.Id}", order);
             })
             .RequireAuthorization(Roles.Customer);
 
-        orders.MapPost("/{id:guid}/cancel", async Task<Ok> (IMediator mediator, Guid id) =>
+        orders.MapPost("/{id:guid}/cancel", async Task<Ok> (IMessageBus bus, Guid id) =>
             {
-                await mediator.Send(new CancelOrderCommand { Id = id });
+                await bus.InvokeAsync(new CancelOrderCommand { Id = id });
                 return TypedResults.Ok();
             })
             .RequireAuthorization(Roles.Administrator);
 
         orders.MapPost("/{id:guid}/pay", async Task<Ok<StartOrderPaymentResponse>> (
-                IMediator mediator, Guid id, HttpRequest http) =>
+                IMessageBus bus, Guid id, HttpRequest http) =>
             {
                 // The provider sends the customer back here when they are done.
-                var payment = await mediator.Send(new StartOrderPaymentCommand
+                var payment = await bus.InvokeAsync<StartOrderPaymentResponse>(new StartOrderPaymentCommand
                 {
                     Id = id,
                     ReturnUrl = $"{http.Scheme}://{http.Host}/orders/{id}/payment-return",
@@ -77,21 +77,21 @@ public static class OrderEndpoints
         // The provider's page redirects the browser here without our token,
         // so the endpoint is open and trusts nothing but the provider itself.
         orders.MapGet("/{id:guid}/payment-return",
-                async Task<Ok<ConfirmOrderPaymentResponse>> (IMediator mediator, Guid id, Guid paymentId) =>
-                    TypedResults.Ok(await mediator.Send(new ConfirmOrderPaymentCommand { Id = id, PaymentId = paymentId })))
+                async Task<Ok<ConfirmOrderPaymentResponse>> (IMessageBus bus, Guid id, Guid paymentId) =>
+                    TypedResults.Ok(await bus.InvokeAsync<ConfirmOrderPaymentResponse>(new ConfirmOrderPaymentCommand { Id = id, PaymentId = paymentId })))
             .AllowAnonymous();
 
-        orders.MapPost("/{id:guid}/ship", async Task<Ok> (IMediator mediator, Guid id) =>
+        orders.MapPost("/{id:guid}/ship", async Task<Ok> (IMessageBus bus, Guid id) =>
             {
-                await mediator.Send(new MarkOrderShippedCommand { Id = id });
+                await bus.InvokeAsync(new MarkOrderShippedCommand { Id = id });
                 return TypedResults.Ok();
             })
             .RequireAuthorization(Roles.Administrator);
 
         orders.MapPut("/{id:guid}/address", async Task<NoContent> (
-                IMediator mediator, Guid id, UpdateShippingAddressRequest request) =>
+                IMessageBus bus, Guid id, UpdateShippingAddressRequest request) =>
             {
-                await mediator.Send(new UpdateShippingAddressCommand
+                await bus.InvokeAsync(new UpdateShippingAddressCommand
                 {
                     Id = id,
                     Street = request.Street,
@@ -104,9 +104,9 @@ public static class OrderEndpoints
             .RequireAuthorization(Roles.Administrator);
 
         orders.MapPost("/{id:guid}/items", async Task<Ok> (
-                IMediator mediator, Guid id, AddItemToOrderRequest request) =>
+                IMessageBus bus, Guid id, AddItemToOrderRequest request) =>
             {
-                await mediator.Send(new AddItemToOrderCommand
+                await bus.InvokeAsync(new AddItemToOrderCommand
                 {
                     OrderId = id,
                     ProductId = request.ProductId,
@@ -118,16 +118,16 @@ public static class OrderEndpoints
             .RequireAuthorization(Roles.Administrator);
 
         orders.MapDelete("/{id:guid}/items/{itemId:guid}", async Task<NoContent> (
-                IMediator mediator, Guid id, Guid itemId) =>
+                IMessageBus bus, Guid id, Guid itemId) =>
             {
-                await mediator.Send(new RemoveItemFromOrderCommand { OrderId = id, OrderItemId = itemId });
+                await bus.InvokeAsync(new RemoveItemFromOrderCommand { OrderId = id, OrderItemId = itemId });
                 return TypedResults.NoContent();
             })
             .RequireAuthorization(Roles.Administrator);
 
-        orders.MapPost("/{id:guid}/resend-confirmation", async Task<Ok> (IMediator mediator, Guid id) =>
+        orders.MapPost("/{id:guid}/resend-confirmation", async Task<Ok> (IMessageBus bus, Guid id) =>
             {
-                await mediator.Send(new ResendOrderConfirmationCommand { Id = id });
+                await bus.InvokeAsync(new SendOrderConfirmationCommand { Id = id });
                 return TypedResults.Ok();
             })
             .RequireAuthorization(Roles.Administrator);

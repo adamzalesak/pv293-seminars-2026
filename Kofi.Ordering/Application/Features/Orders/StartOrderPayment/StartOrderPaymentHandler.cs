@@ -1,6 +1,6 @@
 using Kofi.Common.Abstractions;
 using Kofi.Common.Services;
-using Kofi.Ordering.Application.Repositories;
+using Kofi.Ordering.Application.Persistence;
 using Kofi.Ordering.Application.Services;
 using Kofi.Ordering.Domain.Orders;
 
@@ -8,15 +8,12 @@ namespace Kofi.Ordering.Application.Features.Orders.StartOrderPayment;
 
 // The customer pays on the provider's page. We only learn the result when we
 // ask the provider ourselves, in ConfirmOrderPayment.
-public class StartOrderPaymentHandler(
-    IOrderRepository orders,
-    IPricingService pricing,
-    IPaymentGatewayClient payments,
-    ICurrentUser user) : ICommandHandler<StartOrderPaymentCommand, StartOrderPaymentResponse>
+public static class StartOrderPaymentHandler
 {
-    public async Task<StartOrderPaymentResponse> Handle(StartOrderPaymentCommand command, CancellationToken ct)
+    public static async Task<StartOrderPaymentResponse> Handle(StartOrderPaymentCommand command, OrderingDbContext db,
+        IPaymentGatewayClient payments, ICurrentUser user, CancellationToken ct)
     {
-        var order = await orders.GetById(command.Id);
+        var order = await db.Orders.FindAsync([command.Id], ct);
 
         // Only the customer who placed the order pays for it.
         if (order == null || order.CustomerId != user.CustomerId)
@@ -53,7 +50,7 @@ public class StartOrderPaymentHandler(
 
         var attempt = order.PaymentId == null ? order.Id.ToString() : $"{order.Id}/{order.PaymentId}";
 
-        var total = pricing.CalculateTotal(pricing.CalculateItemsTotal(order.Items), order.Coupon?.DiscountPercent);
+        var total = Pricing.CalculateTotal(Pricing.CalculateItemsTotal(order.Items), order.Coupon?.DiscountPercent);
         var payment = await payments.CreatePayment(total, "EUR", order.Id.ToString(), command.ReturnUrl, attempt);
 
         order.StartPayment(payment.PaymentId);

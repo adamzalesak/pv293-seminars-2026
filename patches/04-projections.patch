@@ -1,0 +1,466 @@
+diff --git a/Kofi.Warehouse/API/Endpoints/StockEndpoints.cs b/Kofi.Warehouse/API/Endpoints/StockEndpoints.cs
+index e02d0be..88d3365 100644
+--- a/Kofi.Warehouse/API/Endpoints/StockEndpoints.cs
++++ b/Kofi.Warehouse/API/Endpoints/StockEndpoints.cs
+@@ -1,5 +1,7 @@
+ using Kofi.Warehouse.Application.Features.Products.ChangeShelfLocation;
++using Kofi.Warehouse.Application.Features.Products.GetStockOuts;
+ using Kofi.Warehouse.Application.Features.Products.RestockProduct;
++using Kofi.Warehouse.Application.Features.Valuation.GetStockValuation;
+ using Microsoft.AspNetCore.Http.HttpResults;
+ using Wolverine;
+ 
+@@ -25,5 +27,14 @@ public static class StockEndpoints
+                 return TypedResults.NoContent();
+             })
+             .RequireAuthorization(Roles.Administrator);
++
++        var warehouse = app.MapGroup("/warehouse").WithTags("Warehouse").RequireAuthorization(Roles.Administrator);
++
++        // The stock and its value at any moment since the stream began; now without "at".
++        warehouse.MapGet("/valuation", async Task<Ok<StockValuationResponse>> (IMessageBus bus, DateTime? at) =>
++            TypedResults.Ok(await bus.InvokeAsync<StockValuationResponse>(new GetStockValuationQuery { At = at })));
++
++        warehouse.MapGet("/products/{id:guid}/stock-outs", async Task<Ok<StockOutsResponse>> (IMessageBus bus, Guid id) =>
++            TypedResults.Ok(await bus.InvokeAsync<StockOutsResponse>(new GetStockOutsQuery { Id = id })));
+     }
+ }
+diff --git a/Kofi.Warehouse/Application/Features/Products/GetStockOuts/GetStockOutsHandler.cs b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/GetStockOutsHandler.cs
+new file mode 100644
+index 0000000..f187deb
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/GetStockOutsHandler.cs
+@@ -0,0 +1,27 @@
++using Kofi.Common.Abstractions;
++using Kofi.Warehouse.Application.Projections;
++using Marten;
++
++namespace Kofi.Warehouse.Application.Features.Products.GetStockOuts;
++
++public static class GetStockOutsHandler
++{
++    public static async Task<StockOutsResponse> Handle(GetStockOutsQuery query, IQuerySession session, CancellationToken ct)
++    {
++        var history = await session.LoadAsync<StockOutHistory>(query.Id, ct)
++                      ?? throw new NotFoundException("Product stock not found");
++
++        var periods = history.StockOuts
++            // Marten keeps the time of an event in UTC; the shop answers in local time.
++            .Select(o => new StockOutPeriod { From = o.From.ToLocalTime(), To = o.To.ToLocalTime(), Duration = o.To - o.From })
++            .ToList();
++
++        return new StockOutsResponse
++        {
++            ProductId = history.Id,
++            SoldOutSince = history.SoldOutSince?.ToLocalTime(),
++            Periods = periods,
++            Total = periods.Aggregate(TimeSpan.Zero, (total, p) => total + p.Duration),
++        };
++    }
++}
+diff --git a/Kofi.Warehouse/Application/Features/Products/GetStockOuts/GetStockOutsQuery.cs b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/GetStockOutsQuery.cs
+new file mode 100644
+index 0000000..c02a80e
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/GetStockOutsQuery.cs
+@@ -0,0 +1,6 @@
++namespace Kofi.Warehouse.Application.Features.Products.GetStockOuts;
++
++public record GetStockOutsQuery
++{
++    public Guid Id { get; init; }
++}
+diff --git a/Kofi.Warehouse/Application/Features/Products/GetStockOuts/StockOutPeriod.cs b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/StockOutPeriod.cs
+new file mode 100644
+index 0000000..e28af9f
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/StockOutPeriod.cs
+@@ -0,0 +1,8 @@
++namespace Kofi.Warehouse.Application.Features.Products.GetStockOuts;
++
++public record StockOutPeriod
++{
++    public required DateTimeOffset From { get; init; }
++    public required DateTimeOffset To { get; init; }
++    public required TimeSpan Duration { get; init; }
++}
+diff --git a/Kofi.Warehouse/Application/Features/Products/GetStockOuts/StockOutsResponse.cs b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/StockOutsResponse.cs
+new file mode 100644
+index 0000000..e634ba4
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Products/GetStockOuts/StockOutsResponse.cs
+@@ -0,0 +1,11 @@
++namespace Kofi.Warehouse.Application.Features.Products.GetStockOuts;
++
++public record StockOutsResponse
++{
++    public required Guid ProductId { get; init; }
++
++    // Set while the product is sold out right now.
++    public required DateTimeOffset? SoldOutSince { get; init; }
++    public required List<StockOutPeriod> Periods { get; init; }
++    public required TimeSpan Total { get; init; }
++}
+diff --git a/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/GetStockValuationHandler.cs b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/GetStockValuationHandler.cs
+new file mode 100644
+index 0000000..96941ab
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/GetStockValuationHandler.cs
+@@ -0,0 +1,37 @@
++using Kofi.Warehouse.Application.Projections;
++using Kofi.Warehouse.Domain.Products;
++using Marten;
++
++namespace Kofi.Warehouse.Application.Features.Valuation.GetStockValuation;
++
++// What was in the warehouse, and what was it worth, at a given moment. Every product's stream is folded up to that moment; with
++// a hundred products that is fast enough to do on every request.
++public static class GetStockValuationHandler
++{
++    public static async Task<StockValuationResponse> Handle(GetStockValuationQuery query, IQuerySession session,
++        CancellationToken ct)
++    {
++        var at = query.At ?? DateTime.Now;
++        // Marten keeps the time of every event in UTC.
++        var until = new DateTimeOffset(at).ToUniversalTime();
++        var ids = await session.Query<Product>().Select(p => p.Id).ToListAsync(ct);
++
++        var lines = new List<StockValuationLine>();
++        foreach (var id in ids)
++        {
++            // Null for a product whose stream began after that moment.
++            if (await session.Events.AggregateStreamAsync<StockValuation>(id, timestamp: until, token: ct) is { } valuation)
++            {
++                lines.Add(new StockValuationLine
++                {
++                    ProductId = id,
++                    Quantity = valuation.Quantity,
++                    AverageUnitCost = Math.Round(valuation.AverageUnitCost, 2),
++                    Value = valuation.Value,
++                });
++            }
++        }
++
++        return new StockValuationResponse { At = at, Lines = lines, TotalValue = lines.Sum(l => l.Value) };
++    }
++}
+diff --git a/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/GetStockValuationQuery.cs b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/GetStockValuationQuery.cs
+new file mode 100644
+index 0000000..e95f867
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/GetStockValuationQuery.cs
+@@ -0,0 +1,7 @@
++namespace Kofi.Warehouse.Application.Features.Valuation.GetStockValuation;
++
++public record GetStockValuationQuery
++{
++    // Now, when not given.
++    public DateTime? At { get; init; }
++}
+diff --git a/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/StockValuationLine.cs b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/StockValuationLine.cs
+new file mode 100644
+index 0000000..ef05277
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/StockValuationLine.cs
+@@ -0,0 +1,9 @@
++namespace Kofi.Warehouse.Application.Features.Valuation.GetStockValuation;
++
++public record StockValuationLine
++{
++    public required Guid ProductId { get; init; }
++    public required int Quantity { get; init; }
++    public required decimal AverageUnitCost { get; init; }
++    public required decimal Value { get; init; }
++}
+diff --git a/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/StockValuationResponse.cs b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/StockValuationResponse.cs
+new file mode 100644
+index 0000000..05fdc10
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Features/Valuation/GetStockValuation/StockValuationResponse.cs
+@@ -0,0 +1,8 @@
++namespace Kofi.Warehouse.Application.Features.Valuation.GetStockValuation;
++
++public record StockValuationResponse
++{
++    public required DateTime At { get; init; }
++    public required List<StockValuationLine> Lines { get; init; }
++    public required decimal TotalValue { get; init; }
++}
+diff --git a/Kofi.Warehouse/Application/Projections/StockOut.cs b/Kofi.Warehouse/Application/Projections/StockOut.cs
+new file mode 100644
+index 0000000..15cc00e
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Projections/StockOut.cs
+@@ -0,0 +1,3 @@
++namespace Kofi.Warehouse.Application.Projections;
++
++public record StockOut(DateTimeOffset From, DateTimeOffset To);
+diff --git a/Kofi.Warehouse/Application/Projections/StockOutHistory.cs b/Kofi.Warehouse/Application/Projections/StockOutHistory.cs
+new file mode 100644
+index 0000000..af77b90
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Projections/StockOutHistory.cs
+@@ -0,0 +1,33 @@
++using JasperFx.Events;
++using Kofi.Warehouse.Domain.Products;
++
++namespace Kofi.Warehouse.Application.Projections;
++
++// When and for how long the product was sold out. The time of every movement
++// is enough to answer it; rebuilt from the events, it covers the whole stream,
++// back to its first event.
++public record StockOutHistory(Guid Id, int Quantity, DateTimeOffset? SoldOutSince, IReadOnlyList<StockOut> StockOuts)
++{
++    public static StockOutHistory Create(StockCounted counted) => new(counted.ProductId, counted.Quantity, null, []);
++
++    public StockOutHistory Apply(IEvent<StockReserved> reserved) => Moved(-reserved.Data.Quantity, reserved.Timestamp);
++    public StockOutHistory Apply(IEvent<StockReleased> released) => Moved(released.Data.Quantity, released.Timestamp);
++    public StockOutHistory Apply(IEvent<StockReceived> received) => Moved(received.Data.Quantity, received.Timestamp);
++
++    private StockOutHistory Moved(int by, DateTimeOffset at)
++    {
++        var quantity = Quantity + by;
++
++        if (Quantity > 0 && quantity == 0)
++        {
++            return this with { Quantity = 0, SoldOutSince = at };
++        }
++
++        if (SoldOutSince is { } since && quantity > 0)
++        {
++            return this with { Quantity = quantity, SoldOutSince = null, StockOuts = [.. StockOuts, new StockOut(since, at)] };
++        }
++
++        return this with { Quantity = quantity };
++    }
++}
+diff --git a/Kofi.Warehouse/Application/Projections/StockValuation.cs b/Kofi.Warehouse/Application/Projections/StockValuation.cs
+new file mode 100644
+index 0000000..c9328f2
+--- /dev/null
++++ b/Kofi.Warehouse/Application/Projections/StockValuation.cs
+@@ -0,0 +1,26 @@
++using Kofi.Warehouse.Domain.Products;
++
++namespace Kofi.Warehouse.Application.Projections;
++
++// The stock valued at the weighted average purchase price. A receipt moves
++// the average; goods that leave or come back are valued at it. Folded from the
++// stream whenever someone asks, up to the moment they ask about.
++public record StockValuation(Guid Id, int Quantity, decimal AverageUnitCost)
++{
++    public decimal Value => Math.Round(Quantity * AverageUnitCost, 2);
++
++    public static StockValuation Create(StockCounted counted) => new(counted.ProductId, counted.Quantity, counted.UnitCost);
++
++    public StockValuation Apply(StockReceived received)
++    {
++        var quantity = Quantity + received.Quantity;
++        return this with
++        {
++            Quantity = quantity,
++            AverageUnitCost = (Quantity * AverageUnitCost + received.Quantity * received.UnitCost) / quantity,
++        };
++    }
++
++    public StockValuation Apply(StockReserved reserved) => this with { Quantity = Quantity - reserved.Quantity };
++    public StockValuation Apply(StockReleased released) => this with { Quantity = Quantity + released.Quantity };
++}
+diff --git a/Kofi.Warehouse/Application/PublicQueries/GetAvailableStockHandler.cs b/Kofi.Warehouse/Application/PublicQueries/GetAvailableStockHandler.cs
+index 11c77e2..874b7b1 100644
+--- a/Kofi.Warehouse/Application/PublicQueries/GetAvailableStockHandler.cs
++++ b/Kofi.Warehouse/Application/PublicQueries/GetAvailableStockHandler.cs
+@@ -4,17 +4,10 @@ using Marten;
+ 
+ namespace Kofi.Warehouse.Application.PublicQueries;
+ 
+-// Every read folds the product's whole stream.
++// Reads the snapshot that Marten keeps next to every stream, in the same
++// transaction as its events.
+ public static class GetAvailableStockHandler
+ {
+-    public static async Task<AvailableStock> Handle(GetAvailableStock query, IQuerySession session, CancellationToken ct)
+-    {
+-        var quantities = new Dictionary<Guid, int>();
+-        foreach (var id in query.ProductIds.Distinct())
+-        {
+-            quantities[id] = (await session.Events.AggregateStreamAsync<Product>(id, token: ct))?.StockQuantity ?? 0;
+-        }
+-
+-        return new AvailableStock(quantities);
+-    }
++    public static async Task<AvailableStock> Handle(GetAvailableStock query, IQuerySession session, CancellationToken ct) =>
++        new((await session.LoadManyAsync<Product>(ct, query.ProductIds.Distinct())).ToDictionary(p => p.Id, p => p.StockQuantity));
+ }
+diff --git a/Kofi.Warehouse/Infrastructure/Persistence/ModuleInitializer.cs b/Kofi.Warehouse/Infrastructure/Persistence/ModuleInitializer.cs
+index cc66acd..5ffff9d 100644
+--- a/Kofi.Warehouse/Infrastructure/Persistence/ModuleInitializer.cs
++++ b/Kofi.Warehouse/Infrastructure/Persistence/ModuleInitializer.cs
+@@ -1,4 +1,6 @@
+ using Kofi.Common.Bootstrap;
++using Kofi.Warehouse.Application.Projections;
++using Kofi.Warehouse.Domain.Products;
+ using Marten;
+ 
+ namespace Kofi.Warehouse.Infrastructure.Persistence;
+@@ -7,7 +9,16 @@ internal sealed class ModuleInitializer(IDocumentStore store) : IModuleInitializ
+ {
+     // Marten creates its own tables (mt_events, mt_streams, mt_doc_*) in the
+     // warehouse schema.
+-    public Task InitializeSchema(CancellationToken ct) => store.Storage.ApplyAllConfiguredChangesToDatabaseAsync();
++    public async Task InitializeSchema(CancellationToken ct)
++    {
++        await store.Storage.ApplyAllConfiguredChangesToDatabaseAsync();
++
++        // A snapshot is only a view of the events: built again from them, it
++        // also covers every stream recorded before it existed.
++        using var daemon = await store.BuildProjectionDaemonAsync();
++        await daemon.RebuildProjectionAsync<Product>(ct);
++        await daemon.RebuildProjectionAsync<StockOutHistory>(ct);
++    }
+ 
+     public async Task Seed(CancellationToken ct)
+     {
+diff --git a/Kofi.Warehouse/ModuleRegistration.cs b/Kofi.Warehouse/ModuleRegistration.cs
+index 9b00969..cb5b02b 100644
+--- a/Kofi.Warehouse/ModuleRegistration.cs
++++ b/Kofi.Warehouse/ModuleRegistration.cs
+@@ -2,6 +2,9 @@ using System.Reflection;
+ using Kofi.Common.Bootstrap;
+ using Kofi.Warehouse.API.Endpoints;
+ using Kofi.Warehouse.Infrastructure.Persistence;
++using JasperFx.Events.Projections;
++using Kofi.Warehouse.Application.Projections;
++using Kofi.Warehouse.Domain.Products;
+ using Marten;
+ using Microsoft.Extensions.DependencyInjection;
+ using Wolverine.Marten;
+@@ -15,12 +18,16 @@ public static class ModuleRegistration
+         moduleAssemblies.Add(typeof(ModuleRegistration).Assembly);
+ 
+         // Warehouse keeps its stream of movements and its reservations in
+-        // Marten, in its own schema of the same PostgreSQL. Marten
++        // Marten, in its own schema of the same PostgreSQL (ADR-0014). Marten
+         // also keeps Wolverine's messages for the whole application.
+         services.AddMarten(options =>
+             {
+                 options.Connection(connectionString);
+                 options.DatabaseSchemaName = "warehouse";
++                // The current stock of every product, saved with its events.
++                options.Projections.Snapshot<Product>(SnapshotLifecycle.Inline);
++                // When and for how long each product was sold out, saved with its events too.
++                options.Projections.Snapshot<StockOutHistory>(SnapshotLifecycle.Inline);
+             })
+             .UseLightweightSessions()
+             .IntegrateWithWolverine(wolverine => wolverine.MessageStorageSchemaName = "wolverine");
+diff --git a/Kofi/kofi.http b/Kofi/kofi.http
+index 7059f04..7f70ccb 100644
+--- a/Kofi/kofi.http
++++ b/Kofi/kofi.http
+@@ -43,6 +43,18 @@ Content-Type: application/json
+   "unitCost": 6.40
+ }
+ 
++### The stock and its value at purchase prices, now (administrator)
++GET {{host}}/warehouse/valuation
++Authorization: Bearer {{adminToken}}
++
++### ... or at any moment since the stream began, local time
++GET {{host}}/warehouse/valuation?at=2026-11-30T10:00:00
++Authorization: Bearer {{adminToken}}
++
++### When and for how long Etiopie Yirgacheffe mletá was sold out (administrator)
++GET {{host}}/warehouse/products/e9a6c3d0-7b1f-4e85-9d42-3f0b8a6c1d44/stock-outs
++Authorization: Bearer {{adminToken}}
++
+ ### Move the stock to another shelf (administrator)
+ PUT {{host}}/products/{{productId}}/shelf-location
+ Authorization: Bearer {{adminToken}}
+diff --git a/README.md b/README.md
+index 1776c94..88eaa02 100644
+--- a/README.md
++++ b/README.md
+@@ -15,8 +15,22 @@ historical snapshots. Catalog and Warehouse have different local Product
+ models correlated by ProductId. Only Warehouse has StockQuantity and
+ ShelfLocation. Stock means available quantity; reservation subtracts, release
+ adds, shipping does not subtract again. A new product starts with an empty
+-stock item, created by Warehouse when Catalog publishes
+-`ProductCreatedIntegrationEvent`; goods arrive by `/products/{id}/restock`.
++stock, created by Warehouse when Catalog publishes
++`ProductCreatedIntegrationEvent`; goods arrive by `/products/{id}/restock`
++with the purchase price of a unit.
++
++Warehouse is event sourced (ADR-0014). Every product has a stream of
++movements in Marten, schema `warehouse` (`mt_events`, `mt_streams`): it
++starts with `StockCounted` and goes on with `StockReceived`, `StockReserved`,
++`StockReleased` and `ShelfLocationChanged`. The product is folded from its
++events: a decision returns an event, `Apply` returns the next state. The
++current stock is an inline snapshot (`mt_doc_product`), saved with the
++events and rebuilt from them on startup. Reservations are Marten documents
++(`mt_doc_stockreservation`). `GET /warehouse/valuation?at=` values the
++stock at a weighted average purchase price at any moment since the stream
++began; `GET /warehouse/products/{id}/stock-outs` tells when and for how long
++a product was sold out. Both fold the events when asked. Marten also keeps
++Wolverine's messages, for every module, in schema `wolverine`.
+ 
+ Every command, query and event is a Wolverine handler (ADR-0011). Each handler
+ runs in its own transaction against its own module's DbContext, together with
+@@ -141,7 +155,10 @@ Warehouse, Ordering, Subscriptions and Marketing have API (HTTP adapters),
+ Application (use cases, the module's DbContext), Domain (model and rules) and
+ Infrastructure (EF mappings, seed data and I/O) folders. A handler is a static
+ class whose method takes what it needs; `[Entity]` loads an aggregate by id
+-(a missing one answers 404) and `db.Add` stores a new one.
++(a missing one answers 404) and `db.Add` stores a new one. Warehouse has no
++DbContext: its handlers take a Marten `IDocumentSession`, and `[WriteModel]`
++passes in the product folded from its stream and appends the event the
++handler returns.
+ 
+ Catalog is a CRUD module cut into vertical slices: one file per use case in
+ `Features/` holds the request, its validator and the Wolverine HTTP endpoint.
+diff --git a/docs/adr/0014-the-warehouse-is-event-sourced.md b/docs/adr/0014-the-warehouse-is-event-sourced.md
+new file mode 100644
+index 0000000..116df16
+--- /dev/null
++++ b/docs/adr/0014-the-warehouse-is-event-sourced.md
+@@ -0,0 +1,41 @@
++# ADR-0014: The warehouse is event sourced
++Status: Accepted (Seminar 8)
++## Context
++Every quarter the accountant needs the stock and its value at purchase
++prices on a given day. She spends two days looking up roasters' invoices,
++because the system keeps only the current quantity of each product and no
++purchase price at all. Whatever was overwritten cannot be recovered; the
++system can only start recording now, from her latest count.
++
++Decision drivers, in priority order:
++1. Historical correctness: the stock and its value at any moment since
++   recording began.
++2. One source of truth: the state cannot drift from the movements.
++3. Domain fit: a warehouse speaks in receipts, reservations and releases.
++## Decision
++Warehouse, and only Warehouse, stores an append-only stream of movements
++per product in Marten, in its own schema of the same PostgreSQL. Every
++stream starts with StockCounted from the accountant's count; a receipt
++carries the purchase price. The current stock is an inline snapshot saved
++with the events; the valuation at a weighted average price and other views
++are projections over the same events. Warehouse keeps its reservations in
++Marten as documents, so the module has one persistence tool and one
++transaction. A stream holds only references (order or delivery ids), never
++a name or contact; personal data stays in modules where it can be deleted
++or anonymised.
++
++Considered: a column with the average price (answers only "now"), a
++nightly snapshot of the stock (answers only the saved days) and a stock
++ledger table next to the current stock. The ledger answers the
++accountant too; it was rejected because the stock and the ledger are
++written twice and can drift apart.
++## Consequences
+++ The stock and its value at any moment since recording began.
+++ A new question is a new projection over events already recorded.
+++ The stream version guards concurrent writes to one product.
++− Events are kept forever; changing their shape needs versioning.
++− Every question needs a projection, and projections need operating.
++− An immutable log conflicts with deleting personal data, hence the
++  references-only rule.
++− Two persistence tools in one system: EF Core in the other modules,
++  Marten in Warehouse.

@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Ordering.Application.Features.Orders.AddItemToOrder;
 
-public record AddItemToOrderCommand : ICommand
+public record AddItemToOrderCommand
 {
     public Guid OrderId { get; init; }
     public Guid ProductId { get; init; }

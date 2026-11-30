@@ -5,11 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Ordering.Application.Features.Customers.GetPaymentCard;
 
-public class GetPaymentCardHandler(IOrderingDbContext db, ICurrentUser user) : IQueryHandler<GetPaymentCardQuery, PaymentCard>
+public static class GetPaymentCardHandler
 {
-    public async Task<PaymentCard> Handle(GetPaymentCardQuery query, CancellationToken ct)
+    public static async Task<PaymentCard> Handle(GetPaymentCardQuery query, OrderingDbContext db, ICurrentUser user,
+        CancellationToken ct)
     {
-        return await db.Customers.AsNoTracking()
+        return await db.Customers
                    .Where(c => c.Id == user.CustomerId)
                    .Select(c => new PaymentCard { Label = c.PaymentMethodToken == null ? null : c.PaymentCardLabel })
                    .FirstOrDefaultAsync(ct)

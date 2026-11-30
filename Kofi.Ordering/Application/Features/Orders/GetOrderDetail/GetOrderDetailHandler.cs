@@ -1,4 +1,3 @@
-using Kofi.Common.Abstractions;
 using Kofi.Common.Services;
 using Kofi.Ordering.Application.Persistence;
 using Kofi.Ordering.Application.Services;
@@ -6,12 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Ordering.Application.Features.Orders.GetOrderDetail;
 
-public class GetOrderDetailHandler(IOrderingDbContext db, ICurrentUser user, IPricingService pricing)
-    : IQueryHandler<GetOrderDetailQuery, OrderDetail?>
+public static class GetOrderDetailHandler
 {
-    public async Task<OrderDetail?> Handle(GetOrderDetailQuery query, CancellationToken ct)
+    public static async Task<OrderDetail?> Handle(GetOrderDetailQuery query, OrderingDbContext db, ICurrentUser user,
+        CancellationToken ct)
     {
-        var detail = await db.Orders.AsNoTracking()
+        var detail = await db.Orders
             .Where(o => o.Id == query.Id && (user.CustomerId == null || o.CustomerId == user.CustomerId))
             .Select(o => new OrderDetail
             {
@@ -48,9 +47,9 @@ public class GetOrderDetailHandler(IOrderingDbContext db, ICurrentUser user, IPr
 
         return detail with
         {
-            Discount = pricing.CalculateDiscount(detail.ItemsTotal, detail.DiscountPercent),
-            Shipping = pricing.CalculateShipping(detail.ItemsTotal),
-            Total = pricing.CalculateTotal(detail.ItemsTotal, detail.DiscountPercent)
+            Discount = Pricing.CalculateDiscount(detail.ItemsTotal, detail.DiscountPercent),
+            Shipping = Pricing.CalculateShipping(detail.ItemsTotal),
+            Total = Pricing.CalculateTotal(detail.ItemsTotal, detail.DiscountPercent)
         };
     }
 }

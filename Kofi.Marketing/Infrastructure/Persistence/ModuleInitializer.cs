@@ -1,4 +1,5 @@
 using Kofi.Common.Bootstrap;
+using Kofi.Marketing.Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Marketing.Infrastructure.Persistence;

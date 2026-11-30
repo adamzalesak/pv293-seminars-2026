@@ -6,6 +6,8 @@ public class Product : AggregateRoot
     {
     }
 
+    public const string DefaultShelfLocation = "A-01";
+
     public Guid ProductId => Id;
     public int StockQuantity { get; private set; }
     public string ShelfLocation { get; private set; } = "";
@@ -33,4 +35,6 @@ public class Product : AggregateRoot
     }
 
     public void Release(Quantity quantity) => StockQuantity += quantity.Value;
+
+    public void MoveTo(string shelfLocation) => ShelfLocation = shelfLocation;
 }

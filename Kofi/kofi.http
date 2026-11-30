@@ -33,6 +33,24 @@ GET {{host}}/products
 ### The catalogue is paged: page and pageSize (default 20, at most 100)
 GET {{host}}/products?page=2&pageSize=5
 
+### Restock (administrator)
+POST {{host}}/products/{{productId}}/restock
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "quantity": 20
+}
+
+### Move the stock to another shelf (administrator)
+PUT {{host}}/products/{{productId}}/shelf-location
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "shelfLocation": "B-04"
+}
+
 ### Customers
 GET {{host}}/customers
 Authorization: Bearer {{adminToken}}
@@ -61,35 +79,27 @@ Content-Type: application/json
   "firstDeliveryOn": "{{deliveryDay}}"
 }
 
-### Already have a saved card? Activate with it straight away (customer)
-POST {{host}}/subscriptions/{{subscriptionId}}/activate
+### The card all my subscriptions are charged to (customer)
+GET {{host}}/payment-card
 Authorization: Bearer {{customerToken}}
 
-### Or authorise a (different) card: the shop creates a card setup at the provider
+### No card yet, or a new one: the shop creates a card setup at the provider
 ### and answers with its page. In a browser you would go to redirectUrl.
-POST {{host}}/subscriptions/{{subscriptionId}}/card-setup
+POST {{host}}/payment-card/setup
 Authorization: Bearer {{customerToken}}
 
 ### Without a browser: press "Authorise" on the provider's page (saves tok_visa)
 POST {{gateway}}/setups/{{setupId}}/approve
 
-### The provider sends the browser back here; the shop asks the provider about
-### the setup, keeps the card and activates. A first delivery due today is
-### prepared and charged at once.
-GET {{host}}/subscriptions/{{subscriptionId}}/card-return?setupId={{setupId}}
-
-### The card all my subscriptions are charged to (customer)
-GET {{host}}/payment-card
-Authorization: Bearer {{customerToken}}
-
-### Change it: the same authorisation at the provider, then back to /payment-card/return
-POST {{host}}/payment-card/setup
-Authorization: Bearer {{customerToken}}
-
-### Without a browser: authorise a card that the bank will decline later
+### Or a card that the bank will decline later
 POST {{gateway}}/setups/{{setupId}}/approve?token=tok_declined
 
+### The provider sends the browser back here; the shop asks the provider and keeps the card
 GET {{host}}/payment-card/return?setupId={{setupId}}
+
+### Activate with the saved card (customer). A first delivery due today is prepared at once.
+POST {{host}}/subscriptions/{{subscriptionId}}/activate
+Authorization: Bearer {{customerToken}}
 
 ### Prepare one due delivery by hand
 POST {{host}}/subscriptions/{{subscriptionId}}/deliveries/{{deliveryId}}/prepare

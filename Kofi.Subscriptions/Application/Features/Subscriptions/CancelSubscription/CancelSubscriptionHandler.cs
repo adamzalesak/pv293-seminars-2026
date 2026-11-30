@@ -1,15 +1,10 @@
-using Kofi.Common.Abstractions;
-using Kofi.Subscriptions.Application.Repositories;
+using Kofi.Subscriptions.Domain.Subscriptions;
+using Wolverine.Persistence;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.CancelSubscription;
 
-public class CancelSubscriptionHandler(ISubscriptionRepository subscriptions) : ICommandHandler<CancelSubscriptionCommand>
+public static class CancelSubscriptionHandler
 {
-    public async Task Handle(CancelSubscriptionCommand command, CancellationToken ct)
-    {
-        var subscription = await subscriptions.GetById(command.Id)
-                           ?? throw new NotFoundException("Subscription not found");
-
+    public static void Handle(CancelSubscriptionCommand command, [Entity] Subscription subscription) =>
         subscription.Cancel(DateTime.Now);
-    }
 }

@@ -1,15 +1,10 @@
-using Kofi.Common.Abstractions;
-using Kofi.Subscriptions.Application.Repositories;
+using Kofi.Subscriptions.Domain.Subscriptions;
+using Wolverine.Persistence;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.ResumeSubscription;
 
-public class ResumeSubscriptionHandler(ISubscriptionRepository subscriptions) : ICommandHandler<ResumeSubscriptionCommand>
+public static class ResumeSubscriptionHandler
 {
-    public async Task Handle(ResumeSubscriptionCommand command, CancellationToken ct)
-    {
-        var subscription = await subscriptions.GetById(command.Id)
-                           ?? throw new NotFoundException("Subscription not found");
-
+    public static void Handle(ResumeSubscriptionCommand command, [Entity] Subscription subscription) =>
         subscription.Resume(command.NextDeliveryOn.ToDateTime(TimeOnly.MinValue), DateTime.Now);
-    }
 }

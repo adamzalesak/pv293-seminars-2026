@@ -3,32 +3,44 @@
 KoFI remains one deployable system. Catalog, Warehouse, Ordering,
 Subscriptions and Marketing own their models and database schemas. A module
 references another module's Contracts assembly, never its implementation.
-Contracts contain interfaces and plain DTOs. Common contains technical
+Contracts contain plain records only, in three folders: `Queries/` (what the
+module answers, with the answer), `Commands/` (what it can be asked to do)
+and `Events/` (what it publishes). Common contains technical
 abstractions.
 
 Ordering owns Customer, the saved card reference, the delivery address and
-orders. Subscription orders use `IOrdering.CreateOrder`: agreed lines in,
-OrderId out. Order lines and addresses remain historical snapshots. Catalog
-and Warehouse have different local Product models correlated by ProductId.
-Only Warehouse has StockQuantity and ShelfLocation. Stock means available
-quantity; reservation subtracts, release adds, shipping does not subtract again.
+orders. The customer authorises a card in Ordering (`/payment-card`); every
+subscription delivery is charged to it. Order lines and addresses remain
+historical snapshots. Catalog and Warehouse have different local Product
+models correlated by ProductId. Only Warehouse has StockQuantity and
+ShelfLocation. Stock means available quantity; reservation subtracts, release
+adds, shipping does not subtract again. A new product starts with an empty
+stock item, created by Warehouse when Catalog publishes
+`ProductCreatedIntegrationEvent`; goods arrive by `/products/{id}/restock`.
 
-The Kofi host composes module implementations. Its ModuleUnitOfWork shares one scoped
-connection and transaction, saves contexts sequentially and commits once.
-A database failure rolls back all modules. External card charges and e-mails
-are outside that rollback; commands are not automatically retried.
+Every command, query and event is a Wolverine handler (ADR-0011). Each handler
+runs in its own transaction against its own module's DbContext, together with
+the messages it sends (ADR-0013). A handler asks another module by a query
+message (`InvokeAsync`, e.g. `GetProductInfo`), which runs in that module's
+own transaction, and changes it only by a command message. A web order is saved as
+`Pending` and announces `OrderPlaced`; Ordering then asks Warehouse to
+reserve its goods (`ReserveStock`) and the answer confirms the order (`New`,
+confirmation e-mail) or rejects it (`Rejected`). Only an order that is `New`
+can be paid. The administrator's added item is reserved at once, with
+`InvokeAsync(ReserveStock)` in Warehouse's own transaction; a cancelled order
+or a removed item sends `ReturnStock`. External card charges and e-mails are
+outside any rollback.
 
 Marketing owns coupons. The administrator issues, edits and invalidates
 them; activating a subscription gives the customer a referral code to pass on
 (15 %, 90 days). A customer types a code when placing an order: Ordering asks
-`IMarketing.ValidateCoupon` and keeps the code and the discount on the order.
+`ValidateCoupon` and keeps the code and the discount on the order.
 The discount applies to the items, not to shipping. Each customer uses a
 coupon once, and the owner of a referral code cannot use it.
 
 Modules announce what happened through integration events in their
-Contracts. Commands and queries run on MediatR; every event, domain or
-integration, is stored by Wolverine in the command's transaction and handed
-to its handlers after the commit. Each handler runs on its own durable local
+Contracts. Every event, domain or integration, is stored by Wolverine in the
+handler's transaction and handed to its handlers after the commit. Each handler runs on its own durable local
 queue in its own transaction, so a crash or restart does not lose a message.
 A failing handler is retried after 1, 2 and 4 seconds; then the message moves
 to the dead letter queue (`wolverine.wolverine_dead_letters`).
@@ -77,11 +89,18 @@ subscriptions, and `/deactivate` makes them Inactive. ProductInfo exposes
 consumer questions rather than the private status enum. ShippingAddress
 accepts five digits with or without one space and stores e.g. 60200.
 
-Startup creates module tables on a fresh database. For an existing S5
-database, `Kofi/Migrations/001-module-schemas.sql` transactionally moves
-the tables and separates stock data; it does not reset or reseed them. The Kofi host
-owns this one-time cross-schema migration; contexts own only their local
-mapping and schema. The table move is separate from changing ToTable.
+Startup creates module tables on a fresh database; contexts own their local
+mapping and schema.
+
+Wolverine generates the code of every handler at startup. To read it, write
+it to `Kofi/Internal/Generated`. The generator needs a connection string,
+not a running database:
+
+```sh
+ConnectionStrings__kofidb="Host=localhost" dotnet run --project Kofi -- codegen write
+```
+
+In PowerShell: `$env:ConnectionStrings__kofidb="Host=localhost"; dotnet run --project Kofi -- codegen write`.
 
 ```sh
 dotnet test Kofi.slnx
@@ -118,10 +137,22 @@ IDs and dates relative to startup; restarting preserves existing data.
 
 ## Module structure
 
-Each Clean module has API (HTTP adapters), Application (use cases and ports),
-Domain (model and rules) and Infrastructure (EF persistence and I/O) folders.
-The separate Contracts assembly contains only public interfaces and DTOs.
-Kofi remains the composition root for modules and shared transactions.
+Warehouse, Ordering, Subscriptions and Marketing have API (HTTP adapters),
+Application (use cases, the module's DbContext), Domain (model and rules) and
+Infrastructure (EF mappings, seed data and I/O) folders. A handler is a static
+class whose method takes what it needs; `[Entity]` loads an aggregate by id
+(a missing one answers 404) and `db.Add` stores a new one.
+
+Catalog is a CRUD module cut into vertical slices: one file per use case in
+`Features/` holds the request, its validator and the Wolverine HTTP endpoint.
+The rules live in the slice (`Load`, `Before`, a pure `Handle`), not in an
+aggregate: a product is plain data. Slices use CatalogDbContext directly,
+store a new product with `Storage.Insert` and are unit-tested without a
+database.
+
+The separate Contracts assembly contains only the public queries, commands
+and events, as records.
+Kofi remains the composition root.
 
 ## Tests and solution folders
 
@@ -134,11 +165,11 @@ and Contracts do not expose module implementation or the technical kernel.
 Rules select exact assemblies. Test projects reference the Kofi composition
 root only to load all production assemblies for these checks.
 
-Each module also checks its internal Clean Architecture dependencies:
-Domain cannot depend on Application, Infrastructure, API, EF Core or ASP.NET;
-Application cannot depend on Infrastructure or API; Infrastructure cannot
-depend on API. EF Core query projections in Application are intentionally
-allowed. Framework checks load the module's dependencies as well.
+Each layered module also checks its internal dependencies: Domain cannot
+depend on Application, Infrastructure, API, EF Core or ASP.NET; Application
+cannot depend on Infrastructure or API; Infrastructure cannot depend on API.
+The DbContext and EF Core queries in Application are intentionally allowed.
+In Catalog the product data is kept apart from the slices, and no slice depends on another.
 
 ## Host and module registration
 
@@ -146,12 +177,15 @@ The executable web host is Kofi; Kofi.AppHost orchestrates the local Aspire
 application. The default web port is 5173; `Kofi__WebPort` overrides it for
 verification without stopping another running frontend.
 
-Each extracted module exposes Add<Module>Module and Map<Module>Module from
-its root ModuleRegistration.cs. Registration contributes its assembly to
-MediatR discovery and registers its validators, services, context and scoped
-context alias. The host registers global pipeline behavior once. Modules
-initialize and seed their own tables via IModuleInitializer; the host invokes
-these participants without knowing the concrete contexts or seeders.
+Each module exposes Add<Module>Module (and Map<Module>Module for minimal API
+endpoints) from its root ModuleRegistration.cs. Registration contributes its
+assembly to Wolverine's handler discovery and registers its validators,
+services and context. The host configures Wolverine once: transactions,
+FluentValidation, and the audit middleware for messages named `*Command`.
+Subscriptions adds the ownership middleware for every handler that takes a
+Subscription. Modules initialize and seed their own tables via
+IModuleInitializer; the host invokes these participants without knowing the
+concrete contexts or seeders.
 
 Product HTTP responses distinguish lifecycle status, sale eligibility and
 new-subscription eligibility. The frontend supports sell-through, filters
@@ -159,23 +193,21 @@ subscription choices and validates the ShippingAddress input rules.
 
 Host-level technical coordination lives in Kofi/Host under namespace Kofi.Host.
 
-## Seminar 7 patches
+## Seminar 8 patches
 
-The six seminar steps are in `patches/`. In the `seminar-7` start
+The four seminar steps are in `patches/`. In the `seminar-8` start
 checkout, apply them in order from the repository root. Run the commands
 one at a time during the exercise so you can inspect each change. These
 `git apply` commands work in Git Bash, PowerShell and Command Prompt.
 
 ```text
-git apply patches/01-events-on-Wolverine-after-commit.patch
-git apply patches/02-outbox.patch
-git apply patches/03-duplicates.patch
-git apply patches/04-retry.patch
-git apply patches/05-recurring.patch
-git apply patches/06-saga.patch
+git apply patches/01-warehouse-documents.patch
+git apply patches/02-event-sourced-product.patch
+git apply patches/03-write-model.patch
+git apply patches/04-projections.patch
 ```
 
-Each patch builds on the previous one and updates this README. To inspect
-the current changes after any step, run `git diff --stat`. The commands
-do not create commits. The `seminar-7-solution` state already contains
-the result, so apply the patches only to `seminar-7`.
+Each patch builds on the previous one. To inspect the current changes after
+any step, run `git diff --stat`. The commands do not create commits. The
+`seminar-8-solution` state already contains the result, so apply the
+patches only to `seminar-8`.

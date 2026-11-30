@@ -1,22 +1,23 @@
-using Kofi.Common.Abstractions;
-using Kofi.Ordering.Application.Repositories;
+using Kofi.Ordering.Application.Persistence;
 using Kofi.Ordering.Domain.Customers;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Ordering.Application.Features.Customers.RegisterCustomer;
 
-public class RegisterCustomerHandler(ICustomerRepository customers) : ICommandHandler<RegisterCustomerCommand, RegisterCustomerResponse>
+public static class RegisterCustomerHandler
 {
-    public async Task<RegisterCustomerResponse> Handle(RegisterCustomerCommand command, CancellationToken ct)
+    public static async Task<RegisterCustomerResponse> Handle(RegisterCustomerCommand command, OrderingDbContext db,
+        CancellationToken ct)
     {
         var email = new Email(command.Email);
-        if (await customers.EmailTaken(email.Value))
+        if (await db.Customers.AnyAsync(c => c.Email.Value == email.Value, ct))
         {
             throw new DomainRuleException("A customer with this e-mail already exists");
         }
 
         var customer = Customer.Register(Guid.NewGuid(), command.Name, email,
             new ShippingAddress(command.Street, command.City, command.Zip), DateTime.Now);
-        customers.Add(customer);
+        db.Customers.Add(customer);
 
         return new RegisterCustomerResponse { Id = customer.Id, Email = customer.Email.Value };
     }

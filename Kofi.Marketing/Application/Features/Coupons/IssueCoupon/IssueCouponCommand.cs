@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Marketing.Application.Features.Coupons.IssueCoupon;
 
-public record IssueCouponCommand : ICommand<IssueCouponResponse>
+public record IssueCouponCommand
 {
     public string Code { get; init; } = "";
     public int DiscountPercent { get; init; }

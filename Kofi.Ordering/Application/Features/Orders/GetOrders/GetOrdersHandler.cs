@@ -1,4 +1,3 @@
-using Kofi.Common.Abstractions;
 using Kofi.Common.Services;
 using Kofi.Ordering.Application.Persistence;
 using Kofi.Ordering.Application.Services;
@@ -7,14 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Ordering.Application.Features.Orders.GetOrders;
 
-public class GetOrdersHandler(
-    IOrderingDbContext db,
-    ICurrentUser user,
-    IPricingService pricing) : IQueryHandler<GetOrdersQuery, List<OrderSummary>>
+public static class GetOrdersHandler
 {
-    public async Task<List<OrderSummary>> Handle(GetOrdersQuery query, CancellationToken ct)
+    public static async Task<List<OrderSummary>> Handle(GetOrdersQuery query, OrderingDbContext db, ICurrentUser user,
+        CancellationToken ct)
     {
-        var q = db.Orders.AsNoTracking();
+        var q = db.Orders.AsQueryable();
 
         // A customer sees their own orders, the administrator everyone's.
         if (user.CustomerId != null)
@@ -63,7 +60,7 @@ public class GetOrdersHandler(
                 CustomerName = row.CustomerName,
                 Status = row.Status.ToString(),
                 CreatedAt = row.CreatedAt,
-                Total = pricing.CalculateTotal(row.ItemsTotal, row.DiscountPercent),
+                Total = Pricing.CalculateTotal(row.ItemsTotal, row.DiscountPercent),
             });
         }
 

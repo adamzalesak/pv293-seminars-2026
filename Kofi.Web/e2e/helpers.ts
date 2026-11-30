@@ -25,12 +25,26 @@ export async function activeSubscription(request: APIRequestContext) {
   })
   expect(created.ok()).toBeTruthy()
   const { id } = await created.json()
-  const setup = await (await request.post(`/api/subscriptions/${id}/card-setup`, { headers: petra })).json()
+  // The card is Petra's, saved in Ordering; the subscription is activated against it.
+  const setup = await (await request.post('/api/payment-card/setup', { headers: petra })).json()
   const gateway = new URL(setup.redirectUrl).origin
   expect((await request.post(`${gateway}/setups/${setup.setupId}/approve`)).ok()).toBeTruthy()
-  const activated = await request.get(`/api/subscriptions/${id}/card-return?setupId=${setup.setupId}`, { headers: petra })
+  expect((await request.get(`/api/payment-card/return?setupId=${setup.setupId}`)).ok()).toBeTruthy()
+  const activated = await request.post(`/api/subscriptions/${id}/activate`, { headers: petra })
   expect((await activated.json()).status).toBe('Active')
   return id as string
+}
+
+// A new product starts with an empty shelf; Warehouse creates it a moment
+// after the product, so the first restock may have to wait for it.
+export async function restock(request: APIRequestContext, name: string, quantity: number) {
+  const admin = await authHeader(request, 'admin@kofi.test', 'Admin123!')
+  const found = await (await request.get(`/api/products?includeInactive=true&search=${encodeURIComponent(name)}`, { headers: admin })).json()
+  const product = found.items.find((p: { name: string }) => p.name === name)
+  await expect(async () => {
+    const response = await request.post(`/api/products/${product.id}/restock`, { headers: admin, data: { quantity, unitCost: 6 } })
+    expect(response.status()).toBe(204)
+  }).toPass({ timeout: 15_000 })
 }
 
 export function today() {

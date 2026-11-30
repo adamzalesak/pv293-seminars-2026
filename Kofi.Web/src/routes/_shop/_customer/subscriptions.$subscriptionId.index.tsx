@@ -5,8 +5,10 @@ import { useState } from 'react'
 import {
   getGetSubscriptionsIdQueryOptions,
   useDeleteSubscriptionsIdDeliveriesDeliveryIdExtrasProductId,
+  useGetPaymentCard,
   useGetProducts,
   useGetSubscriptionsId,
+  usePostSubscriptionsIdActivate,
   usePostSubscriptionsIdCancel,
   usePostSubscriptionsIdDeliveriesDeliveryIdExtras,
   usePostSubscriptionsIdPause,
@@ -57,7 +59,7 @@ export const Route = createFileRoute('/_shop/_customer/subscriptions/$subscripti
 })
 
 const statusNote: Record<string, string> = {
-  Incomplete: 'Authorise a card with our payment provider to start. Nothing is planned or charged until then.',
+  Incomplete: 'Start it with your saved card, or authorise one with our payment provider. Nothing is planned or charged until then.',
   Active: 'Each delivery is charged to your saved card when we prepare it.',
   Paused: 'Paused. Nothing is prepared or charged until you resume.',
   Cancelled: 'This subscription is cancelled. Orders already on their way still arrive.',
@@ -71,6 +73,8 @@ function SubscriptionPage() {
   const skip = usePostSubscriptionsIdSkip({ mutation: onDone('Next delivery skipped', '/subscriptions') })
   const cancel = usePostSubscriptionsIdCancel({ mutation: onDone('Subscription cancelled', '/subscriptions') })
   const authorise = useMutation({ mutationFn: () => authoriseCard(subscriptionId) })
+  const savedCard = useGetPaymentCard().data?.label
+  const activate = usePostSubscriptionsIdActivate({ mutation: onDone('Subscription started', '/subscriptions', '/orders', '/products') })
   const removeExtra = useDeleteSubscriptionsIdDeliveriesDeliveryIdExtrasProductId({
     mutation: onDone('Extra removed', '/subscriptions'),
   })
@@ -97,10 +101,16 @@ function SubscriptionPage() {
       <p className="text-muted-foreground">{statusNote[s.status]}</p>
 
       <div className="flex flex-wrap gap-2">
-        {s.status === 'Incomplete' && (
-          <Button disabled={authorise.isPending} onClick={() => authorise.mutate()}>
+        {s.status === 'Incomplete' && savedCard && (
+          <Button disabled={activate.isPending} onClick={() => activate.mutate(id)}>
             <CreditCard />
-            Authorise card
+            Start with {savedCard}
+          </Button>
+        )}
+        {s.status === 'Incomplete' && (
+          <Button variant={savedCard ? 'outline' : 'default'} disabled={authorise.isPending} onClick={() => authorise.mutate()}>
+            <CreditCard />
+            {savedCard ? 'Authorise a new card' : 'Authorise card'}
           </Button>
         )}
         {s.status === 'Active' && (

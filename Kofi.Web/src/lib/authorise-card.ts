@@ -1,15 +1,31 @@
-import { postPaymentCardSetup, postSubscriptionsIdCardSetup } from '@/api/generated/endpoints'
+import { postPaymentCardSetup } from '@/api/generated/endpoints'
 
-// The provider asks the customer to authorise future charges on its own page
-// and later sends them back to /subscriptions/{id}/card-return on this site.
-export async function authoriseCard(subscriptionId: string) {
-  const setup = await postSubscriptionsIdCardSetup(subscriptionId)
-  window.location.assign(setup.redirectUrl!)
-}
+const activateAfterCard = 'kofi.activate-after-card'
 
-// Replaces the saved card for every subscription; the provider sends the
-// customer back to /payment-card/return.
+// The card is the customer's, for every subscription. The provider asks them
+// to authorise it on its own page and sends them back to /payment-card/return.
 export async function changeCard() {
   const setup = await postPaymentCardSetup()
   window.location.assign(setup.redirectUrl!)
+}
+
+// A new subscription waits for a card: once it is saved, the return page
+// activates the subscription.
+export async function authoriseCard(subscriptionId: string) {
+  try {
+    sessionStorage.setItem(activateAfterCard, subscriptionId)
+  } catch {
+    // Without storage the customer activates from the subscription page.
+  }
+  await changeCard()
+}
+
+export function takeSubscriptionToActivate() {
+  try {
+    const id = sessionStorage.getItem(activateAfterCard)
+    sessionStorage.removeItem(activateAfterCard)
+    return id
+  } catch {
+    return null
+  }
 }

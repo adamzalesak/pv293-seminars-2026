@@ -1,18 +1,17 @@
-using Kofi.Common.Abstractions;
 using Kofi.Common.Services;
-using Kofi.Ordering.Application.Repositories;
 using Kofi.Ordering.Application.Services;
-using Kofi.Warehouse.Contracts;
+using Kofi.Ordering.Domain.Orders;
+using Kofi.Warehouse.Contracts.Commands;
+using Wolverine.Persistence;
 
 namespace Kofi.Ordering.Application.Features.Orders.CancelOrder;
 
-public class CancelOrderHandler(IOrderRepository orders, IWarehouse stock, IOrderEmailService email, IPaymentGatewayClient payments)
-    : ICommandHandler<CancelOrderCommand>
+public static class CancelOrderHandler
 {
-    public async Task Handle(CancelOrderCommand command, CancellationToken ct)
+    // The goods go back to Warehouse after this transaction commits.
+    public static async Task<ReturnStock> Handle(CancelOrderCommand command, [Entity] Order order, IOrderEmailService email,
+        IPaymentGatewayClient payments)
     {
-        var order = await orders.GetById(command.Id) ?? throw new NotFoundException("Order not found");
-
         order.Cancel();
 
         if (order.PaymentId is { } paymentId)
@@ -20,11 +19,8 @@ public class CancelOrderHandler(IOrderRepository orders, IWarehouse stock, IOrde
             await payments.CancelOrRefund(paymentId);
         }
 
-        foreach (var item in order.Items)
-        {
-            await stock.Release(item.ProductId, item.Quantity.Value, ct);
-        }
-
         await email.SendOrderCancelled(order);
+
+        return Stock.Return(order.Id, order.Items);
     }
 }

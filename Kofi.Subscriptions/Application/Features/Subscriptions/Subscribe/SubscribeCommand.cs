@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.Subscribe;
 
-public record SubscribeCommand : ICommand<SubscribeResponse>
+public record SubscribeCommand
 {
     public Guid ProductId { get; init; }
     public int Quantity { get; init; }

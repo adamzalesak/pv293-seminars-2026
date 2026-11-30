@@ -5,6 +5,8 @@ const variants = {
   Paid: 'secondary',
   Shipped: 'default',
   Cancelled: 'destructive',
+  Pending: 'outline',
+  Rejected: 'destructive',
 } as const
 
 const labels: Record<string, string> = {
@@ -12,6 +14,8 @@ const labels: Record<string, string> = {
   Paid: 'Paid',
   Shipped: 'Shipped',
   Cancelled: 'Cancelled',
+  Pending: 'Checking stock',
+  Rejected: 'Out of stock',
 }
 
 export function OrderStatus({ status }: { status?: string }) {

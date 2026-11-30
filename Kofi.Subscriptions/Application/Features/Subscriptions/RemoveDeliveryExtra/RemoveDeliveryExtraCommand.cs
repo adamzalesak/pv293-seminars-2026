@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.RemoveDeliveryExtra;
 
-public record RemoveDeliveryExtraCommand : ICommand, IForSubscription
+public record RemoveDeliveryExtraCommand
 {
     public Guid SubscriptionId { get; init; }
     public Guid DeliveryId { get; init; }

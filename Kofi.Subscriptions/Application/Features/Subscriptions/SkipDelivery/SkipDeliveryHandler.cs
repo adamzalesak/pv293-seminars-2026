@@ -1,15 +1,10 @@
-using Kofi.Common.Abstractions;
-using Kofi.Subscriptions.Application.Repositories;
+using Kofi.Subscriptions.Domain.Subscriptions;
+using Wolverine.Persistence;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.SkipDelivery;
 
-public class SkipDeliveryHandler(ISubscriptionRepository subscriptions) : ICommandHandler<SkipDeliveryCommand>
+public static class SkipDeliveryHandler
 {
-    public async Task Handle(SkipDeliveryCommand command, CancellationToken ct)
-    {
-        var subscription = await subscriptions.GetById(command.Id)
-                           ?? throw new NotFoundException("Subscription not found");
-
+    public static void Handle(SkipDeliveryCommand command, [Entity] Subscription subscription) =>
         subscription.SkipNextDelivery(DateTime.Now);
-    }
 }
