@@ -18,6 +18,7 @@ import { Route as ShopLoginRouteImport } from './routes/_shop/login'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminCouponsRouteImport } from './routes/admin/coupons'
 import { Route as AdminProductsRouteImport } from './routes/admin/products'
+import { Route as AdminStockValueRouteImport } from './routes/admin/stock-value'
 import { Route as ShopCustomerCheckoutRouteImport } from './routes/_shop/_customer/checkout'
 import { Route as ShopCustomerCouponsRouteImport } from './routes/_shop/_customer/coupons'
 import { Route as ShopProductsProductIdRouteImport } from './routes/_shop/products.$productId'
@@ -75,6 +76,11 @@ const AdminCouponsRoute = AdminCouponsRouteImport.update({
 const AdminProductsRoute = AdminProductsRouteImport.update({
   id: '/products',
   path: '/products',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminStockValueRoute = AdminStockValueRouteImport.update({
+  id: '/stock-value',
+  path: '/stock-value',
   getParentRoute: () => AdminRoute,
 } as any)
 const ShopCustomerCheckoutRoute = ShopCustomerCheckoutRouteImport.update({
@@ -167,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof ShopLoginRoute
   '/admin/coupons': typeof AdminCouponsRoute
   '/admin/products': typeof AdminProductsRoute
+  '/admin/stock-value': typeof AdminStockValueRoute
   '/admin/': typeof AdminIndexRoute
   '/checkout': typeof ShopCustomerCheckoutRoute
   '/coupons': typeof ShopCustomerCouponsRoute
@@ -190,6 +197,7 @@ export interface FileRoutesByTo {
   '/login': typeof ShopLoginRoute
   '/admin/coupons': typeof AdminCouponsRoute
   '/admin/products': typeof AdminProductsRoute
+  '/admin/stock-value': typeof AdminStockValueRoute
   '/admin': typeof AdminIndexRoute
   '/checkout': typeof ShopCustomerCheckoutRoute
   '/coupons': typeof ShopCustomerCouponsRoute
@@ -216,6 +224,7 @@ export interface FileRoutesById {
   '/_shop/login': typeof ShopLoginRoute
   '/admin/coupons': typeof AdminCouponsRoute
   '/admin/products': typeof AdminProductsRoute
+  '/admin/stock-value': typeof AdminStockValueRoute
   '/_shop/': typeof ShopIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/_shop/_customer/checkout': typeof ShopCustomerCheckoutRoute
@@ -243,6 +252,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/admin/coupons'
     | '/admin/products'
+    | '/admin/stock-value'
     | '/admin/'
     | '/checkout'
     | '/coupons'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/admin/coupons'
     | '/admin/products'
+    | '/admin/stock-value'
     | '/admin'
     | '/checkout'
     | '/coupons'
@@ -291,6 +302,7 @@ export interface FileRouteTypes {
     | '/_shop/login'
     | '/admin/coupons'
     | '/admin/products'
+    | '/admin/stock-value'
     | '/_shop/'
     | '/admin/'
     | '/_shop/_customer/checkout'
@@ -378,6 +390,13 @@ declare module '@tanstack/react-router' {
       path: '/products'
       fullPath: '/admin/products'
       preLoaderRoute: typeof AdminProductsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/stock-value': {
+      id: '/admin/stock-value'
+      path: '/stock-value'
+      fullPath: '/admin/stock-value'
+      preLoaderRoute: typeof AdminStockValueRouteImport
       parentRoute: typeof AdminRoute
     }
     '/_shop/_customer/checkout': {
@@ -537,6 +556,7 @@ const ShopRouteWithChildren = ShopRoute._addFileChildren(ShopRouteChildren)
 interface AdminRouteChildren {
   AdminCouponsRoute: typeof AdminCouponsRoute
   AdminProductsRoute: typeof AdminProductsRoute
+  AdminStockValueRoute: typeof AdminStockValueRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminCustomersCustomerIdRoute: typeof AdminCustomersCustomerIdRoute
   AdminOrdersOrderIdRoute: typeof AdminOrdersOrderIdRoute
@@ -549,6 +569,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminCouponsRoute: AdminCouponsRoute,
   AdminProductsRoute: AdminProductsRoute,
+  AdminStockValueRoute: AdminStockValueRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminCustomersCustomerIdRoute: AdminCustomersCustomerIdRoute,
   AdminOrdersOrderIdRoute: AdminOrdersOrderIdRoute,

@@ -33,14 +33,27 @@ GET {{host}}/products
 ### The catalogue is paged: page and pageSize (default 20, at most 100)
 GET {{host}}/products?page=2&pageSize=5
 
-### Restock (administrator)
+### Restock at the price the roaster charged for a unit (administrator)
 POST {{host}}/products/{{productId}}/restock
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "quantity": 20
+  "quantity": 20,
+  "unitCost": 6.40
 }
+
+### The stock and its value at purchase prices, now (administrator)
+GET {{host}}/warehouse/valuation
+Authorization: Bearer {{adminToken}}
+
+### ... or at any moment since the stream began, local time
+GET {{host}}/warehouse/valuation?at=2026-11-30T10:00:00
+Authorization: Bearer {{adminToken}}
+
+### When and for how long Etiopie Yirgacheffe mletá was sold out (administrator)
+GET {{host}}/warehouse/products/e9a6c3d0-7b1f-4e85-9d42-3f0b8a6c1d44/stock-outs
+Authorization: Bearer {{adminToken}}
 
 ### Move the stock to another shelf (administrator)
 PUT {{host}}/products/{{productId}}/shelf-location

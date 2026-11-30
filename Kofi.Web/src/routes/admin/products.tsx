@@ -14,6 +14,7 @@ import {
   usePostProductsIdDiscontinue,
   usePostProductsIdRestock,
   usePutProductsIdShelfLocation,
+  useGetWarehouseProductsIdStockOuts,
   usePutProductsId,
   usePutProductsIdPrice,
 } from '@/api/generated/endpoints'
@@ -44,7 +45,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
-import { formatDate, formatMoney } from '@/lib/format'
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format'
 import { useOnDone } from '@/lib/use-on-done'
 
 const allProducts = { pageSize: 100, includeInactive: true }
@@ -54,7 +55,7 @@ export const Route = createFileRoute('/admin/products')({
   component: AdminProducts,
 })
 
-type Action = { kind: 'edit' | 'price' | 'restock' | 'shelf' | 'deactivate'; product: ProductSummary } | null
+type Action = { kind: 'edit' | 'price' | 'restock' | 'shelf' | 'stock-outs' | 'deactivate'; product: ProductSummary } | null
 
 function AdminProducts() {
   const products = useGetProducts(allProducts)
@@ -116,6 +117,7 @@ function AdminProducts() {
                         <DropdownMenuItem onSelect={() => setAction({ kind: 'price', product: p })}>Change price</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setAction({ kind: 'restock', product: p })}>Restock</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setAction({ kind: 'shelf', product: p })}>Move to another shelf</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setAction({ kind: 'stock-outs', product: p })}>Sold-out history</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         {p.status === 'Active' && (
                           <DropdownMenuItem disabled={discontinue.isPending} onSelect={() => discontinue.mutate({ id: p.id! })}>
@@ -145,6 +147,7 @@ function AdminProducts() {
       {action?.kind === 'price' && <PriceDialog product={action.product} onClose={() => setAction(null)} />}
       {action?.kind === 'restock' && <RestockDialog product={action.product} onClose={() => setAction(null)} />}
       {action?.kind === 'shelf' && <ShelfDialog product={action.product} onClose={() => setAction(null)} />}
+      {action?.kind === 'stock-outs' && <StockOutsDialog product={action.product} onClose={() => setAction(null)} />}
       {action?.kind === 'deactivate' && <DeactivateDialog product={action.product} onClose={() => setAction(null)} />}
     </>
   )
@@ -382,17 +385,74 @@ function PriceDialog({ product, onClose }: { product: ProductSummary; onClose: (
 function RestockDialog({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
   const onDone = useOnDone()
   const restock = usePostProductsIdRestock({ mutation: onDone('Stock added', '/products') })
+  const [quantity, setQuantity] = useState('10')
+  const [unitCost, setUnitCost] = useState('')
+  const q = Number(quantity)
+  const cost = Number(unitCost)
   return (
-    <NumberDialog
-      title="Restock"
-      description={`${product.name}: ${product.stockQuantity} in stock now.`}
-      label="Units to add"
-      initial="10"
-      submit="Add stock"
-      pending={restock.isPending}
-      onSubmit={(quantity) => restock.mutate({ id: product.id!, data: { quantity } }, { onSuccess: onClose })}
-      onClose={onClose}
-    />
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Restock</DialogTitle>
+          <DialogDescription>{`${product.name}: ${product.stockQuantity} in stock now.`}</DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            restock.mutate({ id: product.id!, data: { quantity: q, unitCost: cost } }, { onSuccess: onClose })
+          }}
+        >
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="restock-quantity">Units to add</FieldLabel>
+              <Input id="restock-quantity" inputMode="numeric" autoFocus value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="restock-cost">Purchase price per unit (EUR)</FieldLabel>
+              <Input id="restock-cost" inputMode="decimal" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} />
+              <FieldDescription>What the roaster charged us; values the stock.</FieldDescription>
+            </Field>
+          </FieldGroup>
+          <DialogFooter className="mt-6">
+            <Button type="submit" disabled={!(q > 0) || !(cost > 0) || restock.isPending}>
+              Add stock
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function StockOutsDialog({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
+  const history = useGetWarehouseProductsIdStockOuts(product.id!)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Sold-out history</DialogTitle>
+          <DialogDescription>{product.name}</DialogDescription>
+        </DialogHeader>
+        {history.isError ? (
+          <ErrorState error={history.error} />
+        ) : history.isPending ? (
+          <Skeleton className="h-24" />
+        ) : (
+          <div className="space-y-2 text-sm">
+            {history.data.soldOutSince && <p>Sold out since {formatDateTime(history.data.soldOutSince)}.</p>}
+            {history.data.periods.length === 0 && !history.data.soldOutSince && <p>Never sold out.</p>}
+            <ul className="space-y-1">
+              {history.data.periods.map((p) => (
+                <li key={p.from} className="tabular">
+                  {formatDateTime(p.from)} – {formatDateTime(p.to)} ({p.duration})
+                </li>
+              ))}
+            </ul>
+            {history.data.periods.length > 0 && <p className="text-muted-foreground">Sold out for {history.data.total} in all.</p>}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 

@@ -1,25 +1,19 @@
 namespace Kofi.Warehouse.Domain.Reservations;
 
-// The goods put aside for one subscription delivery, kept so that giving
-// them back happens exactly once.
-public class StockReservation : AggregateRoot
+// The goods put aside for one order or delivery, kept so that giving them
+// back happens exactly once. Stored whole, as one JSON document.
+public class StockReservation
 {
-    private readonly List<ReservedLine> _lines = new();
-
     private StockReservation()
     {
     }
 
-    public Guid DeliveryId => Id;
+    public Guid Id { get; private set; }
     public bool IsReleased { get; private set; }
-    public IReadOnlyList<ReservedLine> Lines => _lines.AsReadOnly();
+    public IReadOnlyList<ReservedLine> Lines { get; private set; } = [];
 
-    public static StockReservation Create(Guid deliveryId, IEnumerable<ReservedLine> lines)
-    {
-        var reservation = new StockReservation { Id = deliveryId };
-        reservation._lines.AddRange(lines);
-        return reservation;
-    }
+    public static StockReservation Create(Guid reservationId, IEnumerable<ReservedLine> lines) =>
+        new() { Id = reservationId, Lines = lines.ToList() };
 
     // Returns the lines to put back, or none when they were already put back.
     public IReadOnlyList<ReservedLine> Release()

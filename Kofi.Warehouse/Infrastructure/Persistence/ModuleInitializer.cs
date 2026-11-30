@@ -1,31 +1,28 @@
 using Kofi.Common.Bootstrap;
-using Kofi.Warehouse.Application.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Kofi.Warehouse.Application.Projections;
+using Kofi.Warehouse.Domain.Products;
+using Marten;
 
 namespace Kofi.Warehouse.Infrastructure.Persistence;
 
-internal sealed class ModuleInitializer(WarehouseDbContext db) : IModuleInitializer
+internal sealed class ModuleInitializer(IDocumentStore store) : IModuleInitializer
 {
+    // Marten creates its own tables (mt_events, mt_streams, mt_doc_*) in the
+    // warehouse schema.
     public async Task InitializeSchema(CancellationToken ct)
     {
-        await db.Database.OpenConnectionAsync(ct);
+        await store.Storage.ApplyAllConfiguredChangesToDatabaseAsync();
 
-        await using var check = db.Database.GetDbConnection().CreateCommand();
-        check.CommandText = "SELECT to_regclass(@table) IS NOT NULL";
-        var table = check.CreateParameter();
-        table.ParameterName = "table";
-        table.Value = "warehouse.\"Products\"";
-        check.Parameters.Add(table);
-
-        if (!(bool)(await check.ExecuteScalarAsync(ct))!)
-        {
-            await db.Database.ExecuteSqlRawAsync(db.Database.GenerateCreateScript(), ct);
-        }
+        // A snapshot is only a view of the events: built again from them, it
+        // also covers every stream recorded before it existed.
+        using var daemon = await store.BuildProjectionDaemonAsync();
+        await daemon.RebuildProjectionAsync<Product>(ct);
+        await daemon.RebuildProjectionAsync<StockOutHistory>(ct);
     }
 
-    public Task Seed(CancellationToken ct)
+    public async Task Seed(CancellationToken ct)
     {
-        DemoData.Seed(db);
-        return Task.CompletedTask;
+        await using var session = store.LightweightSession();
+        await DemoData.Seed(session, ct);
     }
 }

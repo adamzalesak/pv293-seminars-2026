@@ -45,6 +45,7 @@ import type {
   GetOrdersParams,
   GetPaymentCardReturnParams,
   GetProductsParams,
+  GetWarehouseValuationParams,
   HttpValidationProblemDetails,
   IssueCouponCommand,
   IssueCouponResponse,
@@ -65,6 +66,8 @@ import type {
   ResumeSubscriptionRequest,
   StartOrderPaymentResponse,
   StartPaymentCardChangeResponse,
+  StockOutsResponse,
+  StockValuationResponse,
   SubscribeCommand,
   SubscribeResponse,
   SubscriptionDetail,
@@ -1117,6 +1120,203 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getPutProductsIdShelfLocationMutationOptions(options), queryClient);
     }
+
+export const getGetWarehouseValuationUrl = (params?: GetWarehouseValuationParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/warehouse/valuation?${stringifiedParams}` : `/warehouse/valuation`
+}
+
+export const getWarehouseValuation = async (params?: GetWarehouseValuationParams, options?: Parameters<typeof apiFetch>[1]): Promise<StockValuationResponse> => {
+
+  return apiFetch<StockValuationResponse>(getGetWarehouseValuationUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWarehouseValuationQueryKey = (params?: GetWarehouseValuationParams,) => {
+    return [
+    `/warehouse/valuation`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetWarehouseValuationQueryOptions = <TData = Awaited<ReturnType<typeof getWarehouseValuation>>, TError = ErrorType<unknown>>(params?: GetWarehouseValuationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseValuation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWarehouseValuationQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWarehouseValuation>>> = ({ signal }) => getWarehouseValuation(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWarehouseValuation>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWarehouseValuationQueryResult = NonNullable<Awaited<ReturnType<typeof getWarehouseValuation>>>
+export type GetWarehouseValuationQueryError = ErrorType<unknown>
+
+
+export function useGetWarehouseValuation<TData = Awaited<ReturnType<typeof getWarehouseValuation>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetWarehouseValuationParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseValuation>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWarehouseValuation>>,
+          TError,
+          Awaited<ReturnType<typeof getWarehouseValuation>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWarehouseValuation<TData = Awaited<ReturnType<typeof getWarehouseValuation>>, TError = ErrorType<unknown>>(
+ params?: GetWarehouseValuationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseValuation>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWarehouseValuation>>,
+          TError,
+          Awaited<ReturnType<typeof getWarehouseValuation>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWarehouseValuation<TData = Awaited<ReturnType<typeof getWarehouseValuation>>, TError = ErrorType<unknown>>(
+ params?: GetWarehouseValuationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseValuation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWarehouseValuation<TData = Awaited<ReturnType<typeof getWarehouseValuation>>, TError = ErrorType<unknown>>(
+ params?: GetWarehouseValuationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseValuation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWarehouseValuationQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetWarehouseProductsIdStockOutsUrl = (id: string,) => {
+
+
+
+
+  return `/warehouse/products/${id}/stock-outs`
+}
+
+export const getWarehouseProductsIdStockOuts = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<StockOutsResponse> => {
+
+  return apiFetch<StockOutsResponse>(getGetWarehouseProductsIdStockOutsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWarehouseProductsIdStockOutsQueryKey = (id: string,) => {
+    return [
+    `/warehouse/products/${id}/stock-outs`
+    ] as const;
+    }
+
+
+export const getGetWarehouseProductsIdStockOutsQueryOptions = <TData = Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWarehouseProductsIdStockOutsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>> = ({ signal }) => getWarehouseProductsIdStockOuts(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWarehouseProductsIdStockOutsQueryResult = NonNullable<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>>
+export type GetWarehouseProductsIdStockOutsQueryError = ErrorType<unknown>
+
+
+export function useGetWarehouseProductsIdStockOuts<TData = Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>,
+          TError,
+          Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWarehouseProductsIdStockOuts<TData = Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>,
+          TError,
+          Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWarehouseProductsIdStockOuts<TData = Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWarehouseProductsIdStockOuts<TData = Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWarehouseProductsIdStockOuts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWarehouseProductsIdStockOutsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetOrdersUrl = (params?: GetOrdersParams,) => {
   const normalizedParams = new URLSearchParams();
