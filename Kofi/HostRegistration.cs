@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using FluentValidation;
 using JasperFx.Core;
+using JasperFx.Events;
 using Kofi.Auth;
 using Kofi.Common.Middleware;
 using Kofi.Common.Bootstrap;
@@ -58,7 +59,6 @@ public static class HostRegistration
 
     public static WebApplicationBuilder AddKofiMessaging(this WebApplicationBuilder builder, IEnumerable<Assembly> assemblies)
     {
-        var connectionString = builder.Configuration.GetConnectionString("kofidb")!;
         // Wolverine's spans and metrics in the Aspire dashboard: a message
         // handled after the commit stays in the trace of the request that sent it.
         builder.Services.AddOpenTelemetry()
@@ -81,7 +81,8 @@ public static class HostRegistration
                 opts.Discovery.IncludeAssembly(assembly);
             }
 
-            opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
+            // The messages themselves are kept by Marten (see Warehouse), in the
+            // wolverine schema; EF handlers write their outbox rows there too.
             // Every handler that touches a module's DbContext runs in its own
             // transaction, together with the messages it sends.
             opts.UseEntityFrameworkCoreTransactions();
@@ -118,6 +119,10 @@ public static class HostRegistration
             // Someone else saved the same data first: run again at once, with
             // the data read afresh. This holds for InvokeAsync too.
             opts.OnException<DbUpdateConcurrencyException>()
+                .Or<EventStreamUnexpectedMaxEventIdException>()
+                .Or<Marten.Exceptions.ExistingStreamIdCollisionException>()
+                .Or<PostgresException>(e => e is { SqlState: PostgresErrorCodes.UniqueViolation, TableName: "mt_events" }
+                    or { SqlState: "MT003" })
                 .RetryWithCooldown(50.Milliseconds(), 100.Milliseconds(), 250.Milliseconds());
             // Anything else, an outage for instance, is tried again later, each
             // time waiting twice as long; after the last try the message waits

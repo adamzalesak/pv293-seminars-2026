@@ -1,7 +1,8 @@
-using Kofi.Warehouse.Application.Persistence;
 using Kofi.Warehouse.Contracts.Commands;
 using Kofi.Warehouse.Contracts.Events;
-using Microsoft.EntityFrameworkCore;
+using Kofi.Warehouse.Domain.Products;
+using Kofi.Warehouse.Domain.Reservations;
+using Marten;
 
 namespace Kofi.Warehouse.Application.Reservations;
 
@@ -9,14 +10,20 @@ namespace Kofi.Warehouse.Application.Reservations;
 // back, not an undo of the old one.
 public static class ReleaseStockHandler
 {
-    public static async Task<StockReleasedIntegrationEvent> Handle(ReleaseStock command, WarehouseDbContext db, CancellationToken ct)
+    public static async Task<StockReleasedIntegrationEvent> Handle(ReleaseStock command, IDocumentSession session,
+        CancellationToken ct)
     {
-        var reservation = await db.Reservations.FirstOrDefaultAsync(r => r.Id == command.ReservationId, ct);
+        var reservation = await session.LoadAsync<StockReservation>(command.ReservationId, ct);
 
-        foreach (var line in reservation?.Release() ?? [])
+        if (reservation != null)
         {
-            var product = await db.Products.SingleAsync(p => p.Id == line.ProductId, ct);
-            product.Release(new Quantity(line.Quantity));
+            foreach (var line in reservation.Release())
+            {
+                var stream = await session.Events.FetchForWriting<Product>(line.ProductId, ct);
+                stream.AppendOne(stream.Aggregate!.Release(reservation.Id, new Quantity(line.Quantity)));
+            }
+
+            session.Store(reservation);
         }
 
         return new StockReleasedIntegrationEvent(command.ReservationId);

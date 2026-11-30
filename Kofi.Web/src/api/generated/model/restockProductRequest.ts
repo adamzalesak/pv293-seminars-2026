@@ -8,4 +8,6 @@
 export interface RestockProductRequest {
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   quantity?: number | string;
+  /** @pattern ^-?(?:0|[1-9]\d*)(?:\.\d+)?$ */
+  unitCost?: number | string;
 }

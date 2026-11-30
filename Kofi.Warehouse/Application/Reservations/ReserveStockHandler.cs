@@ -1,19 +1,20 @@
-using Kofi.Warehouse.Application.Persistence;
+using JasperFx.Events;
 using Kofi.Warehouse.Contracts.Commands;
 using Kofi.Warehouse.Contracts.Events;
+using Kofi.Warehouse.Domain.Products;
 using Kofi.Warehouse.Domain.Reservations;
-using Microsoft.EntityFrameworkCore;
+using Marten;
 
 namespace Kofi.Warehouse.Application.Reservations;
 
-// All lines or nothing. A saga gets the answer as a message, sent in the same
-// transaction as the reservation; InvokeAsync gets it back as the reply.
+// All lines or nothing. A saga or an order gets the answer as a message, sent
+// in the same transaction as the reservation; InvokeAsync gets it back as the reply.
 public static class ReserveStockHandler
 {
-    public static async Task<object> Handle(ReserveStock command, WarehouseDbContext db, CancellationToken ct)
+    public static async Task<object> Handle(ReserveStock command, IDocumentSession session, CancellationToken ct)
     {
         // The same request again gets the same answer.
-        if (await db.Reservations.AnyAsync(r => r.Id == command.ReservationId, ct))
+        if (await session.LoadAsync<StockReservation>(command.ReservationId, ct) != null)
         {
             return new StockReservedIntegrationEvent(command.ReservationId);
         }
@@ -21,20 +22,25 @@ public static class ReserveStockHandler
         var lines = command.Lines.GroupBy(l => l.ProductId)
             .Select(g => new ReservedLine(g.Key, new Quantity(g.Sum(l => l.Quantity)).Value))
             .ToList();
-        var ids = lines.Select(l => l.ProductId).ToList();
-        var products = await db.Products.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
 
-        if (lines.Any(l => !products.TryGetValue(l.ProductId, out var product) || product.StockQuantity < l.Quantity))
-        {
-            return new StockUnavailableIntegrationEvent(command.ReservationId, "Not enough stock");
-        }
-
+        var streams = new List<(IEventStream<Product> Stream, ReservedLine Line)>();
         foreach (var line in lines)
         {
-            products[line.ProductId].Reserve(new Quantity(line.Quantity));
+            var stream = await session.Events.FetchForWriting<Product>(line.ProductId, ct);
+            if (stream.Aggregate is not { } product || product.StockQuantity < line.Quantity)
+            {
+                return new StockUnavailableIntegrationEvent(command.ReservationId, "Not enough stock");
+            }
+
+            streams.Add((stream, line));
         }
 
-        db.Reservations.Add(StockReservation.Create(command.ReservationId, lines));
+        foreach (var (stream, line) in streams)
+        {
+            stream.AppendOne(stream.Aggregate!.Reserve(command.ReservationId, new Quantity(line.Quantity)));
+        }
+
+        session.Store(StockReservation.Create(command.ReservationId, lines));
         return new StockReservedIntegrationEvent(command.ReservationId);
     }
 }

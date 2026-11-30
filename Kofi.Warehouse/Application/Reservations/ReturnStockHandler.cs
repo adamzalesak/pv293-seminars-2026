@@ -1,17 +1,17 @@
-using Kofi.Warehouse.Application.Persistence;
 using Kofi.Warehouse.Contracts.Commands;
-using Microsoft.EntityFrameworkCore;
+using Kofi.Warehouse.Domain.Products;
+using Marten;
 
 namespace Kofi.Warehouse.Application.Reservations;
 
 public static class ReturnStockHandler
 {
-    public static async Task Handle(ReturnStock command, WarehouseDbContext db, CancellationToken ct)
+    public static async Task Handle(ReturnStock command, IDocumentSession session, CancellationToken ct)
     {
         foreach (var line in command.Lines)
         {
-            var product = await db.Products.SingleAsync(p => p.Id == line.ProductId, ct);
-            product.Release(new Quantity(line.Quantity));
+            var stream = await session.Events.FetchForWriting<Product>(line.ProductId, ct);
+            stream.AppendOne(stream.Aggregate!.Release(command.OrderId, new Quantity(line.Quantity)));
         }
     }
 }
