@@ -16,7 +16,13 @@ async function placeOrder(request: APIRequestContext) {
     headers: petra,
     data: { customerName: 'Petra Nováková', street: 'Kounicova 12', city: 'Brno', zip: '60200', items: [{ productId: kolumbie.id, quantity: 1 }, { productId: lungo.id, quantity: 1 }] },
   })
-  return (await order.json()).id as string
+  const id = (await order.json()).id as string
+  // The order is Pending until Warehouse reserves its goods.
+  await expect(async () => {
+    const detail = await (await request.get(`/api/orders/${id}`, { headers: petra })).json()
+    expect(detail.status).toBe('New')
+  }).toPass({ timeout: 15_000 })
+  return id
 }
 
 test('an administrator edits and cancels a new order', async ({ page, request }) => {

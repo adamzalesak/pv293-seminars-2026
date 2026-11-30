@@ -1,3 +1,4 @@
+using Kofi.Subscriptions.Application.Persistence;
 using Kofi.Subscriptions.Domain.Subscriptions;
 
 namespace Kofi.Subscriptions.Infrastructure.Persistence;

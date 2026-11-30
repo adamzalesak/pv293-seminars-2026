@@ -1,14 +1,9 @@
-using Kofi.Common.Abstractions;
-using Kofi.Ordering.Application.Repositories;
+using Kofi.Ordering.Domain.Customers;
+using Wolverine.Persistence;
 
 namespace Kofi.Ordering.Application.Features.Customers.MakeCustomerVip;
 
-public class MakeCustomerVipHandler(ICustomerRepository customers) : ICommandHandler<MakeCustomerVipCommand>
+public static class MakeCustomerVipHandler
 {
-    public async Task Handle(MakeCustomerVipCommand command, CancellationToken ct)
-    {
-        var customer = await customers.GetById(command.Id) ?? throw new NotFoundException("Customer not found");
-
-        customer.MakeVip();
-    }
+    public static void Handle(MakeCustomerVipCommand command, [Entity] Customer customer) => customer.MakeVip();
 }

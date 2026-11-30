@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { signIn } from './helpers'
+import { restock, signIn } from './helpers'
 
 test('an administrator adds, edits, prices, withdraws and restores a product', async ({ page, request }) => {
   const name = `Test Kenya AA ${Date.now()}`
@@ -9,7 +9,6 @@ test('an administrator adds, edits, prices, withdraws and restores a product', a
     await page.getByRole('button', { name: 'New product' }).click()
     await page.getByLabel('Name').fill(name)
     await page.getByLabel('Price (EUR)').fill('14.20')
-    await page.getByLabel('Stock').fill('30')
     await page.getByLabel('Origin').fill('Keňa')
     await page.getByRole('button', { name: 'Add product' }).click()
     await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible()
@@ -82,11 +81,11 @@ test('sell-through keeps coffee purchasable but does not offer a new subscriptio
   await page.getByRole('button', { name: 'New product' }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
   await page.getByLabel('Price (EUR)').fill('12.50')
-  await page.getByLabel('Stock', { exact: true }).fill('10')
   await page.getByLabel('Roasted on').fill('2026-11-01')
   await page.getByRole('button', { name: 'Add product' }).click()
   const row = page.getByRole('row', { name: new RegExp(name) })
   await expect(row).toContainText('Draft')
+  await restock(request, name, 10)
   await page.getByRole('button', { name: `Actions for ${name}` }).click()
   await page.getByRole('menuitem', { name: 'Resume selling' }).click()
   await expect(row).toContainText('Active')
@@ -102,4 +101,14 @@ test('sell-through keeps coffee purchasable but does not offer a new subscriptio
   await expect(page.getByRole('button', { name: 'Add to cart', exact: true })).toBeEnabled()
   await expect(page.getByText('Drinking this regularly?')).toBeHidden()
   await expect(page.getByRole('button', { name: 'Continue to card' })).toBeHidden()
+})
+
+test('an administrator moves a product to another shelf', async ({ page }) => {
+  await signIn(page, 'admin@kofi.test', 'Admin123!')
+  await page.goto('/admin/products')
+  await page.getByRole('button', { name: 'Actions for Kolumbie Huila 250 g' }).click()
+  await page.getByRole('menuitem', { name: 'Move to another shelf' }).click()
+  await page.getByLabel('Shelf', { exact: true }).fill('B-04')
+  await page.getByRole('button', { name: 'Move' }).click()
+  await expect(page.getByText('Moved to another shelf')).toBeVisible()
 })

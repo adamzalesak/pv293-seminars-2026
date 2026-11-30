@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { shippingFor, useCart } from '@/lib/cart'
 import { formatMoney } from '@/lib/format'
-import { payOrder } from '@/lib/pay'
+import { payOrder, settledOrder } from '@/lib/pay'
 import { invalidate } from '@/lib/query'
 
 export const Route = createFileRoute('/_shop/_customer/checkout')({
@@ -64,7 +64,13 @@ function Checkout() {
         // Not remembering the address is fine.
       }
       cart.clear()
+      const settled = await settledOrder(order.id!)
       await invalidate(queryClient, '/orders', '/products')
+      if (settled.status !== 'New') {
+        toast.error('Some of the goods are no longer in stock, so the order wasn’t accepted.')
+        navigate({ to: '/orders/$orderId', params: { orderId: order.id! } })
+        return
+      }
       try {
         await payOrder(order.id!)
       } catch {

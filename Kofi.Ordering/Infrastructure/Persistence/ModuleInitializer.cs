@@ -1,3 +1,4 @@
+using Kofi.Ordering.Application.Persistence;
 using Kofi.Common.Bootstrap;
 using Microsoft.EntityFrameworkCore;
 

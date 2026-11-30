@@ -1,14 +1,11 @@
-using Kofi.Common.Abstractions;
-using Kofi.Ordering.Application.Repositories;
+using Kofi.Ordering.Domain.Orders;
+using Kofi.Ordering.Domain.Shared;
+using Wolverine.Persistence;
 
 namespace Kofi.Ordering.Application.Features.Orders.UpdateShippingAddress;
 
-public class UpdateShippingAddressHandler(IOrderRepository orders) : ICommandHandler<UpdateShippingAddressCommand>
+public static class UpdateShippingAddressHandler
 {
-    public async Task Handle(UpdateShippingAddressCommand command, CancellationToken ct)
-    {
-        var order = await orders.GetById(command.Id) ?? throw new NotFoundException("Order not found");
-
+    public static void Handle(UpdateShippingAddressCommand command, [Entity] Order order) =>
         order.ChangeAddress(new ShippingAddress(command.Street, command.City, command.Zip));
-    }
 }

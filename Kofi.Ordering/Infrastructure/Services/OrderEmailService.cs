@@ -4,14 +4,14 @@ using Kofi.Ordering.Domain.Orders;
 
 namespace Kofi.Ordering.Infrastructure.Services;
 
-public class OrderEmailService(IEmailTransport transport, IPricingService pricing) : IOrderEmailService
+public class OrderEmailService(IEmailTransport transport) : IOrderEmailService
 {
     public async Task SendOrderConfirmation(Order order)
     {
-        var itemsTotal = pricing.CalculateItemsTotal(order.Items);
-        var discount = pricing.CalculateDiscount(itemsTotal, order.Coupon?.DiscountPercent);
-        var shipping = pricing.CalculateShipping(itemsTotal);
-        var total = pricing.CalculateTotal(itemsTotal, order.Coupon?.DiscountPercent);
+        var itemsTotal = Pricing.CalculateItemsTotal(order.Items);
+        var discount = Pricing.CalculateDiscount(itemsTotal, order.Coupon?.DiscountPercent);
+        var shipping = Pricing.CalculateShipping(itemsTotal);
+        var total = Pricing.CalculateTotal(itemsTotal, order.Coupon?.DiscountPercent);
 
         var body = $"""
                     Hello {order.CustomerName},

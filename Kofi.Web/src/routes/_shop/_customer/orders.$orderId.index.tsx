@@ -23,11 +23,15 @@ const statusNote: Record<string, string> = {
   Paid: 'Paid. We’re packing it now.',
   Shipped: 'On its way. Check your e-mail for the delivery details.',
   Cancelled: 'This order was cancelled.',
+  Pending: 'We’re putting your goods aside; it takes a moment.',
+  Rejected: 'Some of the goods were no longer in stock, so the order wasn’t accepted. Nothing was charged.',
 }
 
 function OrderDetail() {
   const { orderId } = Route.useParams()
-  const order = useGetOrdersId(orderId)
+  const order = useGetOrdersId(orderId, {
+    query: { refetchInterval: (q) => (q.state.data?.status === 'Pending' ? 500 : false) },
+  })
   const pay = useMutation({ mutationFn: () => payOrder(orderId) })
 
   if (order.isPending) return <Skeleton className="h-96 rounded-xl" />

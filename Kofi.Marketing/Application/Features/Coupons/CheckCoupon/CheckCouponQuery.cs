@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Marketing.Application.Features.Coupons.CheckCoupon;
 
-public record CheckCouponQuery : IQuery<CouponCheck>
+public record CheckCouponQuery
 {
     public string Code { get; init; } = "";
 }

@@ -1,8 +1,8 @@
 using Kofi.Ordering.Application.Features.Customers.ConfirmPaymentCardChange;
 using Kofi.Ordering.Application.Features.Customers.GetPaymentCard;
 using Kofi.Ordering.Application.Features.Customers.StartPaymentCardChange;
-using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Wolverine;
 
 namespace Kofi.Ordering.API.Endpoints;
 
@@ -13,14 +13,14 @@ public static class PaymentCardEndpoints
     {
         var card = app.MapGroup("/payment-card").WithTags("Payment card");
 
-        card.MapGet("", async Task<Ok<PaymentCard>> (IMediator mediator) =>
-                TypedResults.Ok(await mediator.Send(new GetPaymentCardQuery())))
+        card.MapGet("", async Task<Ok<PaymentCard>> (IMessageBus bus) =>
+                TypedResults.Ok(await bus.InvokeAsync<PaymentCard>(new GetPaymentCardQuery())))
             .RequireAuthorization(Roles.Customer);
 
-        card.MapPost("/setup", async Task<Ok<StartPaymentCardChangeResponse>> (IMediator mediator, HttpRequest http) =>
+        card.MapPost("/setup", async Task<Ok<StartPaymentCardChangeResponse>> (IMessageBus bus, HttpRequest http) =>
             {
                 // The provider sends the customer back here when they are done.
-                var setup = await mediator.Send(new StartPaymentCardChangeCommand
+                var setup = await bus.InvokeAsync<StartPaymentCardChangeResponse>(new StartPaymentCardChangeCommand
                 {
                     ReturnUrl = $"{http.Scheme}://{http.Host}/payment-card/return",
                 });
@@ -31,8 +31,8 @@ public static class PaymentCardEndpoints
 
         // Like an order's payment return: open, and trusting nothing but the
         // provider itself.
-        card.MapGet("/return", async Task<Ok<ConfirmPaymentCardChangeResponse>> (IMediator mediator, Guid setupId) =>
-                TypedResults.Ok(await mediator.Send(new ConfirmPaymentCardChangeCommand { SetupId = setupId })))
+        card.MapGet("/return", async Task<Ok<ConfirmPaymentCardChangeResponse>> (IMessageBus bus, Guid setupId) =>
+                TypedResults.Ok(await bus.InvokeAsync<ConfirmPaymentCardChangeResponse>(new ConfirmPaymentCardChangeCommand { SetupId = setupId })))
             .AllowAnonymous();
     }
 }

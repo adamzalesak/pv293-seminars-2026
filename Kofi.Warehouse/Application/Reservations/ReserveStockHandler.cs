@@ -1,20 +1,21 @@
 using Kofi.Warehouse.Application.Persistence;
-using Kofi.Warehouse.Contracts;
+using Kofi.Warehouse.Contracts.Commands;
+using Kofi.Warehouse.Contracts.Events;
 using Kofi.Warehouse.Domain.Reservations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Warehouse.Application.Reservations;
 
-// All lines or nothing. The answer is returned and Wolverine sends it in the
-// same transaction as the reservation.
-public class ReserveStockHandler(IWarehouseDbContext db)
+// All lines or nothing. A saga gets the answer as a message, sent in the same
+// transaction as the reservation; InvokeAsync gets it back as the reply.
+public static class ReserveStockHandler
 {
-    public async Task<object> Handle(ReserveStock command, CancellationToken ct)
+    public static async Task<object> Handle(ReserveStock command, WarehouseDbContext db, CancellationToken ct)
     {
         // The same request again gets the same answer.
-        if (await db.Reservations.AnyAsync(r => r.Id == command.DeliveryId, ct))
+        if (await db.Reservations.AnyAsync(r => r.Id == command.ReservationId, ct))
         {
-            return new StockReservedIntegrationEvent(command.DeliveryId);
+            return new StockReservedIntegrationEvent(command.ReservationId);
         }
 
         var lines = command.Lines.GroupBy(l => l.ProductId)
@@ -25,7 +26,7 @@ public class ReserveStockHandler(IWarehouseDbContext db)
 
         if (lines.Any(l => !products.TryGetValue(l.ProductId, out var product) || product.StockQuantity < l.Quantity))
         {
-            return new StockUnavailableIntegrationEvent(command.DeliveryId, "Not enough stock");
+            return new StockUnavailableIntegrationEvent(command.ReservationId, "Not enough stock");
         }
 
         foreach (var line in lines)
@@ -33,7 +34,7 @@ public class ReserveStockHandler(IWarehouseDbContext db)
             products[line.ProductId].Reserve(new Quantity(line.Quantity));
         }
 
-        db.Reservations.Add(StockReservation.Create(command.DeliveryId, lines));
-        return new StockReservedIntegrationEvent(command.DeliveryId);
+        db.Reservations.Add(StockReservation.Create(command.ReservationId, lines));
+        return new StockReservedIntegrationEvent(command.ReservationId);
     }
 }

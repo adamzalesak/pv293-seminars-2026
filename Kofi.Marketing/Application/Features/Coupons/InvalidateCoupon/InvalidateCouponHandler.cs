@@ -1,14 +1,9 @@
-using Kofi.Common.Abstractions;
-using Kofi.Marketing.Application.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Kofi.Marketing.Domain.Coupons;
+using Wolverine.Persistence;
 
 namespace Kofi.Marketing.Application.Features.Coupons.InvalidateCoupon;
 
-public class InvalidateCouponHandler(IMarketingDbContext db) : ICommandHandler<InvalidateCouponCommand>
+public static class InvalidateCouponHandler
 {
-    public async Task Handle(InvalidateCouponCommand command, CancellationToken ct)
-    {
-        var coupon = await db.Coupons.FirstOrDefaultAsync(c => c.Id == command.Id, ct) ?? throw new NotFoundException("Coupon not found");
-        coupon.Invalidate();
-    }
+    public static void Handle(InvalidateCouponCommand command, [Entity] Coupon coupon) => coupon.Invalidate();
 }

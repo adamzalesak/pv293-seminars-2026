@@ -2,11 +2,12 @@ using Wolverine.Attributes;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.ProcessDueDeliveries;
 
-// The daily run, now started by Wolverine instead of a cron job outside the
-// application. The processor gives every delivery its own scope and
-// transaction, so this handler needs none of its own.
+// The daily run, started by Wolverine instead of a cron job outside the
+// application. Every delivery gets its own transaction inside the processor,
+// so this handler needs none of its own.
 [NonTransactional]
-public class PrepareDueDeliveriesHandler(DueDeliveryProcessor processor)
+public static class PrepareDueDeliveriesHandler
 {
-    public Task Handle(PrepareDueDeliveries message, CancellationToken ct) => processor.Run(ct);
+    public static Task Handle(PrepareDueDeliveries message, DueDeliveryProcessor processor, CancellationToken ct) =>
+        processor.Run(ct);
 }

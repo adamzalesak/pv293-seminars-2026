@@ -1,13 +1,12 @@
-using Kofi.Common.Abstractions;
 using Kofi.Marketing.Application.Persistence;
 using Kofi.Marketing.Domain.Coupons;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Marketing.Application.Features.Coupons.IssueCoupon;
 
-public class IssueCouponHandler(IMarketingDbContext db) : ICommandHandler<IssueCouponCommand, IssueCouponResponse>
+public static class IssueCouponHandler
 {
-    public async Task<IssueCouponResponse> Handle(IssueCouponCommand command, CancellationToken ct)
+    public static async Task<IssueCouponResponse> Handle(IssueCouponCommand command, MarketingDbContext db, CancellationToken ct)
     {
         var coupon = Coupon.Issue(new CouponCode(command.Code), new Discount(command.DiscountPercent), command.ExpiresAt,
             DateTime.Now);

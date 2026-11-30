@@ -1,17 +1,17 @@
-using Kofi.Common.Abstractions;
 using Kofi.Common.Services;
-using Kofi.Ordering.Contracts;
+using Kofi.Ordering.Contracts.Queries;
 using Kofi.Subscriptions.Application.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.GetSubscriptions;
 
-public class GetSubscriptionsHandler(ISubscriptionsDbContext db, IOrdering ordering, ICurrentUser user)
-    : IQueryHandler<GetSubscriptionsQuery, List<SubscriptionSummary>>
+public static class GetSubscriptionsHandler
 {
-    public async Task<List<SubscriptionSummary>> Handle(GetSubscriptionsQuery query, CancellationToken ct)
+    public static async Task<List<SubscriptionSummary>> Handle(GetSubscriptionsQuery query, SubscriptionsDbContext db,
+        IMessageBus bus, ICurrentUser user, CancellationToken ct)
     {
-        var q = db.Subscriptions.AsNoTracking().AsQueryable();
+        var q = db.Subscriptions.AsQueryable();
 
         if (user.CustomerId is { } customerId)
         {
@@ -28,7 +28,7 @@ public class GetSubscriptionsHandler(ISubscriptionsDbContext db, IOrdering order
                 NextDeliveryAt = s.NextDeliveryAt
             })
             .ToListAsync(ct);
-        var names = await ordering.GetCustomerNames(rows.Select(s => s.CustomerId).Distinct().ToList(), ct);
+        var names = (await bus.InvokeAsync<CustomerNames>(new GetCustomerNames(rows.Select(s => s.CustomerId).Distinct().ToList()), ct)).Names;
 
         return rows.Select(s => s with { CustomerName = names.GetValueOrDefault(s.CustomerId, "") }).ToList();
     }

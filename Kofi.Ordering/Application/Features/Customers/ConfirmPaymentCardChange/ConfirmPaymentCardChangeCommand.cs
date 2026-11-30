@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Ordering.Application.Features.Customers.ConfirmPaymentCardChange;
 
-public record ConfirmPaymentCardChangeCommand : ICommand<ConfirmPaymentCardChangeResponse>
+public record ConfirmPaymentCardChangeCommand
 {
     public Guid SetupId { get; init; }
 }

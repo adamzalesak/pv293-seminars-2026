@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Ordering.Application.Features.Customers.RegisterCustomer;
 
-public record RegisterCustomerCommand : ICommand<RegisterCustomerResponse>
+public record RegisterCustomerCommand
 {
     public string Name { get; init; } = "";
     public string Email { get; init; } = "";

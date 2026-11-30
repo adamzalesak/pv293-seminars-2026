@@ -1,3 +1,4 @@
+using Kofi.Warehouse.Application.Persistence;
 using Kofi.Warehouse.Domain.Products;
 
 namespace Kofi.Warehouse.Infrastructure.Persistence;
@@ -17,7 +18,7 @@ internal static class DemoData
             Product.Create(Guid.Parse("d3a7e2c5-8b14-4f69-a0d2-6c5e1b9f4a71"), 80, "A-01"),
             Product.Create(Guid.Parse("6e0b9f37-c2a8-4d15-b7e4-0f3a8d6c2e92"), 80, "A-01"),
             Product.Create(Guid.Parse("b5d84e17-2a9c-4f3b-a6e0-91c7f2d5b833"), 60, "A-01"),
-            Product.Create(Guid.Parse("e9a6c3d0-7b1f-4e85-9d42-3f0b8a6c1d44"), 45, "A-01"),
+            Product.Create(Guid.Parse("e9a6c3d0-7b1f-4e85-9d42-3f0b8a6c1d44"), 4, "A-01"),
             Product.Create(Guid.Parse("1d7f0a95-c4e2-4b68-8a3d-6e9c2f1b7a55"), 300, "A-01"),
             Product.Create(Guid.Parse("5a3e8d26-9f1b-4c7e-b0a4-2d6f8e1c9b66"), 260, "A-01"),
             Product.Create(Guid.Parse("8e2b5f19-3c7a-4d0e-91b6-a4f2c8e5d077"), 18, "A-01"),

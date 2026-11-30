@@ -1,8 +1,6 @@
-using Kofi.Common.Abstractions;
-
 namespace Kofi.Ordering.Application.Features.Orders.UpdateShippingAddress;
 
-public record UpdateShippingAddressCommand : ICommand
+public record UpdateShippingAddressCommand
 {
     public Guid Id { get; init; }
     public string Street { get; init; } = "";

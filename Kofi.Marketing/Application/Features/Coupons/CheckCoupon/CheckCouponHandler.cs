@@ -8,9 +8,10 @@ namespace Kofi.Marketing.Application.Features.Coupons.CheckCoupon;
 
 // Lets the checkout show the discount before the order exists. Ordering
 // checks the code again when the order is placed.
-public class CheckCouponHandler(IMarketingDbContext db, ICurrentUser user) : IQueryHandler<CheckCouponQuery, CouponCheck>
+public static class CheckCouponHandler
 {
-    public async Task<CouponCheck> Handle(CheckCouponQuery query, CancellationToken ct)
+    public static async Task<CouponCheck> Handle(CheckCouponQuery query, MarketingDbContext db, ICurrentUser user,
+        CancellationToken ct)
     {
         var code = new CouponCode(query.Code);
         var coupon = await db.Coupons.AsNoTracking().FirstOrDefaultAsync(c => c.Code.Value == code.Value, ct) ??

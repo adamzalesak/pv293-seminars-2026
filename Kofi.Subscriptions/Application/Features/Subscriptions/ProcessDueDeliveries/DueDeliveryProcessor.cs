@@ -2,19 +2,18 @@ using Kofi.Common.Abstractions;
 using Kofi.Subscriptions.Application.Features.Subscriptions.PrepareDelivery;
 using Kofi.Subscriptions.Application.Persistence;
 using Kofi.Subscriptions.Domain.Subscriptions;
-using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
+using Wolverine;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.ProcessDueDeliveries;
 
-// What the daily recurring message (PrepareDueDeliveries) runs. Every due delivery goes
-// through the same PrepareDeliveryCommand as a manual /prepare, each in its
-// own scope: its own DbContext, its own transaction. A delivery that is turned
-// down (a product gone) stays Scheduled for the next run and does
-// not stop the others. Every due delivery is tried once per run, oldest first:
-// a batch limit would let the same failing ones crowd out the rest forever.
-public class DueDeliveryProcessor(ISubscriptionsDbContext db, IServiceScopeFactory scopes)
+// What the daily recurring message (PrepareDueDeliveries) runs. Every due
+// delivery goes through the same PrepareDeliveryCommand as a manual /prepare,
+// and InvokeAsync gives each its own transaction. A delivery that is turned
+// down (a product gone) stays Scheduled for the next run and does not stop the
+// others. Every due delivery is tried once per run, oldest first: a batch
+// limit would let the same failing ones crowd out the rest forever.
+public class DueDeliveryProcessor(SubscriptionsDbContext db, IMessageBus bus)
 {
     public async Task<ProcessDueDeliveriesResponse> Run(CancellationToken ct)
     {
@@ -41,12 +40,9 @@ public class DueDeliveryProcessor(ISubscriptionsDbContext db, IServiceScopeFacto
 
         foreach (var delivery in due)
         {
-            await using var scope = scopes.CreateAsyncScope();
-            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-
             try
             {
-                await mediator.Send(new PrepareDeliveryCommand
+                await bus.InvokeAsync(new PrepareDeliveryCommand
                 {
                     SubscriptionId = delivery.SubscriptionId,
                     DeliveryId = delivery.DeliveryId,

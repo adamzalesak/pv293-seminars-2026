@@ -1,15 +1,10 @@
-using Kofi.Common.Abstractions;
-using Kofi.Marketing.Application.Persistence;
 using Kofi.Marketing.Domain.Coupons;
-using Microsoft.EntityFrameworkCore;
+using Wolverine.Persistence;
 
 namespace Kofi.Marketing.Application.Features.Coupons.UpdateCoupon;
 
-public class UpdateCouponHandler(IMarketingDbContext db) : ICommandHandler<UpdateCouponCommand>
+public static class UpdateCouponHandler
 {
-    public async Task Handle(UpdateCouponCommand command, CancellationToken ct)
-    {
-        var coupon = await db.Coupons.FirstOrDefaultAsync(c => c.Id == command.Id, ct) ?? throw new NotFoundException("Coupon not found");
+    public static void Handle(UpdateCouponCommand command, [Entity] Coupon coupon) =>
         coupon.Update(new Discount(command.DiscountPercent), command.ExpiresAt, DateTime.Now);
-    }
 }

@@ -1,5 +1,5 @@
 using Kofi.Common.Services;
-using Kofi.Ordering.Application.Repositories;
+using Kofi.Ordering.Application.Persistence;
 using Kofi.Ordering.Application.Sagas;
 using Wolverine.Attributes;
 
@@ -9,11 +9,12 @@ namespace Kofi.Ordering.Application.Payments;
 // same result reaching us by webhook and by redirect is caught by the order's
 // own state.
 [Deduplicated]
-public class PaymentResultReceivedHandler(IOrderRepository orders, IPaymentGatewayClient payments)
+public static class PaymentResultReceivedHandler
 {
-    public async Task<DeliveryPaymentDecided?> Handle(PaymentResultReceived result, CancellationToken ct)
+    public static async Task<DeliveryPaymentDecided?> Handle(PaymentResultReceived result, OrderingDbContext db,
+        IPaymentGatewayClient payments, CancellationToken ct)
     {
-        var order = await orders.GetById(result.OrderId);
+        var order = await db.Orders.FindAsync([result.OrderId], ct);
 
         // A payment for an order the shop never saved: nothing to confirm.
         if (order == null)

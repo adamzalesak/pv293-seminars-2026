@@ -1,13 +1,12 @@
-using Kofi.Common.Abstractions;
 using Kofi.Marketing.Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Marketing.Application.Features.Coupons.GetCoupons;
 
-public class GetCouponsHandler(IMarketingDbContext db) : IQueryHandler<GetCouponsQuery, List<CouponSummary>>
+public static class GetCouponsHandler
 {
-    public async Task<List<CouponSummary>> Handle(GetCouponsQuery query, CancellationToken ct) =>
-        await db.Coupons.AsNoTracking()
+    public static async Task<List<CouponSummary>> Handle(GetCouponsQuery query, MarketingDbContext db, CancellationToken ct) =>
+        await db.Coupons
             .OrderByDescending(c => c.IssuedAt)
             .Select(c => new CouponSummary
             {

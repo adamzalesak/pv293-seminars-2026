@@ -1,19 +1,21 @@
-using Kofi.Common.Abstractions;
-using Kofi.Ordering.Contracts;
+using Kofi.Common.Services;
+using Kofi.Ordering.Contracts.Queries;
 using Kofi.Subscriptions.Application.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine;
 
 namespace Kofi.Subscriptions.Application.Features.Subscriptions.GetSubscription;
 
-// A read decides nothing, so it skips the aggregate and its repository and
-// projects exactly the columns the screen shows.
-public class GetSubscriptionHandler(ISubscriptionsDbContext db, IOrdering ordering)
-    : IQueryHandler<GetSubscriptionQuery, SubscriptionDetail?>
+// A read decides nothing, so it skips the aggregate and projects exactly the
+// columns the screen shows. Someone else's subscription looks like one that
+// does not exist.
+public static class GetSubscriptionHandler
 {
-    public async Task<SubscriptionDetail?> Handle(GetSubscriptionQuery query, CancellationToken ct)
+    public static async Task<SubscriptionDetail?> Handle(GetSubscriptionQuery query, SubscriptionsDbContext db,
+        IMessageBus bus, ICurrentUser user, CancellationToken ct)
     {
         var detail = await db.Subscriptions
-            .Where(s => s.Id == query.Id)
+            .Where(s => s.Id == query.Id && (user.CustomerId == null || s.CustomerId == user.CustomerId))
             .Select(s => new SubscriptionDetail
             {
                 Id = s.Id,
@@ -64,8 +66,8 @@ public class GetSubscriptionHandler(ISubscriptionsDbContext db, IOrdering orderi
             return null;
         }
 
-        var statuses =
-            await ordering.GetOrderStatuses(detail.Deliveries.Where(d => d.OrderId.HasValue).Select(d => d.OrderId!.Value).ToList(), ct);
+        var orderIds = detail.Deliveries.Where(d => d.OrderId.HasValue).Select(d => d.OrderId!.Value).ToList();
+        var statuses = (await bus.InvokeAsync<OrderStatuses>(new GetOrderStatuses(orderIds), ct)).Statuses;
         return detail with
         {
             Deliveries = detail.Deliveries

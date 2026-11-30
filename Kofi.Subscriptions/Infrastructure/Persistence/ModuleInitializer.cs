@@ -1,3 +1,4 @@
+using Kofi.Subscriptions.Application.Persistence;
 using Kofi.Common.Bootstrap;
 using Microsoft.EntityFrameworkCore;
 

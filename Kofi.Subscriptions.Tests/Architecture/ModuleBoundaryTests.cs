@@ -31,9 +31,12 @@ public class ModuleBoundaryTests
     [InlineData("Kofi.Marketing")]
     public void Module_uses_foreign_contracts_instead_of_implementation(string foreignAssembly)
     {
+        // JasperFx generates a type of the same name into every assembly that uses it.
         Types()
             .That()
             .ResideInAssembly(Implementation)
+            .And()
+            .DoNotResideInNamespace("JasperFx.Generated")
             .Should()
             .NotDependOnAny(Types().That().ResideInAssembly(Assembly.Load(foreignAssembly)))
             .Check(Model);

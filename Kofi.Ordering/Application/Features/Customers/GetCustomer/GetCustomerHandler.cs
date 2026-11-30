@@ -1,14 +1,13 @@
-using Kofi.Common.Abstractions;
 using Kofi.Ordering.Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kofi.Ordering.Application.Features.Customers.GetCustomer;
 
-public class GetCustomerHandler(IOrderingDbContext db) : IQueryHandler<GetCustomerQuery, CustomerDetail?>
+public static class GetCustomerHandler
 {
-    public async Task<CustomerDetail?> Handle(GetCustomerQuery query, CancellationToken ct)
+    public static async Task<CustomerDetail?> Handle(GetCustomerQuery query, OrderingDbContext db, CancellationToken ct)
     {
-        return await db.Customers.AsNoTracking()
+        return await db.Customers
             .Where(c => c.Id == query.Id)
             .Select(c => new CustomerDetail
             {

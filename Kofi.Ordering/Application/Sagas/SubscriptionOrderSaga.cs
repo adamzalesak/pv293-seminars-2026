@@ -1,13 +1,15 @@
 using Kofi.Ordering.Application.Payments;
-using Kofi.Ordering.Application.Repositories;
+using Kofi.Ordering.Application.Persistence;
 using Kofi.Ordering.Application.Services;
-using Kofi.Ordering.Contracts;
+using Kofi.Ordering.Contracts.Events;
+using Kofi.Ordering.Domain.Customers;
 using Kofi.Ordering.Domain.Orders;
-using Kofi.Subscriptions.Contracts;
-using Kofi.Warehouse.Contracts;
+using Kofi.Subscriptions.Contracts.Events;
+using Kofi.Warehouse.Contracts.Commands;
+using Kofi.Warehouse.Contracts.Events;
 using Microsoft.Extensions.Options;
-using Wolverine;
 using Wolverine.Persistence.Sagas;
+using Wolverine;
 
 namespace Kofi.Ordering.Application.Sagas;
 
@@ -46,11 +48,13 @@ public class SubscriptionOrderSaga : Saga
             Step = SubscriptionOrderStep.ReservingStock,
         };
 
-        return (saga, new ReserveStock(due.DeliveryId, saga.Lines.Select(l => new StockLine(l.ProductId, l.Quantity)).ToList()));
+        return (
+            saga,
+            new ReserveStock(due.DeliveryId, saga.Lines.Select(l => new StockLine(l.ProductId, l.Quantity)).ToList()));
     }
 
     public OrderFailedIntegrationEvent? Handle(
-        [SagaIdentityFrom(nameof(StockUnavailableIntegrationEvent.DeliveryId))] StockUnavailableIntegrationEvent unavailable)
+        [SagaIdentityFrom(nameof(StockUnavailableIntegrationEvent.ReservationId))] StockUnavailableIntegrationEvent unavailable)
     {
         if (Step != SubscriptionOrderStep.ReservingStock)
         {
@@ -66,28 +70,28 @@ public class SubscriptionOrderSaga : Saga
     // The delivery's id names its order too: a step that runs again places
     // the same order and asks for the same payment.
     public async Task<ChargeCard?> Handle(
-        [SagaIdentityFrom(nameof(StockReservedIntegrationEvent.DeliveryId))] StockReservedIntegrationEvent reserved,
-        IOrderRepository orders, ICustomerRepository customers, IPricingService pricing)
+        [SagaIdentityFrom(nameof(StockReservedIntegrationEvent.ReservationId))] StockReservedIntegrationEvent reserved,
+        OrderingDbContext db)
     {
         if (Step != SubscriptionOrderStep.ReservingStock)
         {
             return null;
         }
 
-        var customer = await customers.GetById(CustomerId) ?? throw new InvalidOperationException("Customer not found");
+        var customer = await db.Customers.FindAsync(CustomerId) ?? throw new InvalidOperationException("Customer not found");
         var order = Order.Create(Id, customer.Id, customer.Name, customer.Email, customer.ShippingAddress, DateTime.Now,
             Lines.Select(l => OrderItem.Create(l.ProductId, l.ProductName, new Quantity(l.Quantity), new Price(l.UnitPrice, l.Currency))),
             deliveryId: Id);
-        orders.Add(order);
+        db.Orders.Add(order);
         OrderId = order.Id;
 
-        return await NextCharge(order, customers, pricing);
+        return NextCharge(order, customer);
     }
 
     public async Task<object?> Handle([SagaIdentityFrom(nameof(DeliveryPaymentDecided.DeliveryId))] DeliveryPaymentDecided result,
-        IOrderRepository orders, IOrderEmailService email, IOptions<SubscriptionOrderOptions> options)
+        OrderingDbContext db, IOrderEmailService email, IOptions<SubscriptionOrderOptions> options)
     {
-        var order = await orders.GetById(OrderId!.Value) ?? throw new InvalidOperationException("Order not found");
+        var order = await db.Orders.FindAsync(OrderId!.Value) ?? throw new InvalidOperationException("Order not found");
 
         // Attempts follow one another, so a result is for the attempt we wait
         // for; one that arrives when we wait for nothing changes nothing.
@@ -120,19 +124,20 @@ public class SubscriptionOrderSaga : Saga
 
     // The customer may have changed the card meanwhile; the saved one is used.
     public async Task<ChargeCard?> Handle([SagaIdentityFrom(nameof(RetryPayment.DeliveryId))] RetryPayment retry,
-        IOrderRepository orders, ICustomerRepository customers, IPricingService pricing)
+        OrderingDbContext db)
     {
         if (Step != SubscriptionOrderStep.Retrying)
         {
             return null;
         }
 
-        var order = await orders.GetById(OrderId!.Value) ?? throw new InvalidOperationException("Order not found");
-        return await NextCharge(order, customers, pricing);
+        var order = await db.Orders.FindAsync(OrderId!.Value) ?? throw new InvalidOperationException("Order not found");
+        var customer = await db.Customers.FindAsync(CustomerId) ?? throw new InvalidOperationException("Customer not found");
+        return NextCharge(order, customer);
     }
 
     public OrderCancelledIntegrationEvent? Handle(
-        [SagaIdentityFrom(nameof(StockReleasedIntegrationEvent.DeliveryId))] StockReleasedIntegrationEvent released)
+        [SagaIdentityFrom(nameof(StockReleasedIntegrationEvent.ReservationId))] StockReleasedIntegrationEvent released)
     {
         if (Step != SubscriptionOrderStep.Compensating)
         {
@@ -153,15 +158,14 @@ public class SubscriptionOrderSaga : Saga
     // The saga only decides to charge; ChargeCard calls the provider after
     // this step commits. Each attempt has its own idempotency key: the same
     // attempt sent again is the same payment, a new attempt a new charge.
-    private async Task<ChargeCard> NextCharge(Order order, ICustomerRepository customers, IPricingService pricing)
+    private ChargeCard NextCharge(Order order, Customer customer)
     {
-        var customer = await customers.GetById(CustomerId) ?? throw new InvalidOperationException("Customer not found");
         var token = customer.PaymentMethodToken ?? throw new InvalidOperationException("The customer has no saved card");
 
         PaymentAttempts++;
         Step = SubscriptionOrderStep.AwaitingPayment;
-        var itemsTotal = pricing.CalculateItemsTotal(order.Items);
-        return new ChargeCard(order.Id, Math.Round(itemsTotal + pricing.CalculateShipping(itemsTotal), 2), "EUR", token,
+        var itemsTotal = Pricing.CalculateItemsTotal(order.Items);
+        return new ChargeCard(order.Id, Math.Round(itemsTotal + Pricing.CalculateShipping(itemsTotal), 2), "EUR", token,
             $"{Id}/{PaymentAttempts}");
     }
 }

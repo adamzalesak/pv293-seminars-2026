@@ -4,7 +4,6 @@
   <Project Path="Kofi/Kofi.csproj" />
   <Project Path="PaymentGateway/PaymentGateway.csproj" />
   <Project Path="Kofi.Common/Kofi.Common.csproj" />
-  <Project Path="Kofi.Contracts/Kofi.Contracts.csproj" />
   <Folder Name="/Catalog/">
     <Project Path="Kofi.Catalog/Kofi.Catalog.csproj" />
     <Project Path="Kofi.Catalog.Contracts/Kofi.Catalog.Contracts.csproj" />
