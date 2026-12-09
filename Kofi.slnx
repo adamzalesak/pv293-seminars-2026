@@ -9,6 +9,9 @@
     <Project Path="Kofi.Catalog.Contracts/Kofi.Catalog.Contracts.csproj" />
     <Project Path="Kofi.Catalog.Tests/Kofi.Catalog.Tests.csproj" />
   </Folder>
+  <Folder Name="/Search/">
+    <Project Path="Kofi.Search/Kofi.Search.csproj" />
+  </Folder>
   <Folder Name="/Warehouse/">
     <Project Path="Kofi.Warehouse/Kofi.Warehouse.csproj" />
     <Project Path="Kofi.Warehouse.Contracts/Kofi.Warehouse.Contracts.csproj" />

@@ -44,7 +44,7 @@ function PaymentCardReturn() {
     postSubscriptionsIdActivate(subscriptionId)
       .then((a) => setActivated({ id: subscriptionId, status: a.status }))
       .catch(setActivationError)
-      .finally(() => invalidate(queryClient, '/subscriptions', '/orders', '/products'))
+      .finally(() => invalidate(queryClient, '/subscriptions', '/orders', '/products', '/search/products'))
   }, [result.data, queryClient])
 
   if (result.isPending) {

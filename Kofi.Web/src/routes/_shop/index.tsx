@@ -4,7 +4,9 @@ import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
-import { getGetProductsQueryOptions, useGetProducts } from '@/api/generated/endpoints'
+import { getGetSearchProductsQueryOptions, useGetSearchProducts } from '@/api/generated/endpoints'
+import type { ProductListing } from '@/api/generated/model'
+import { Button } from '@/components/ui/button'
 import { ProductTile } from '@/components/product-tile'
 import { ErrorState } from '@/components/states'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -12,6 +14,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Pager } from '@/components/pager'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { formatMoney } from '@/lib/format'
 
 const PAGE_SIZE = 9
 
@@ -19,11 +22,17 @@ const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
   sort: z.enum(['name', 'price', 'price_desc', 'popular']).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
+  origin: z.array(z.string()).optional().catch(undefined),
+  price: z.string().optional().catch(undefined),
+  inStock: z.boolean().optional().catch(undefined),
 })
 
 type CatalogSearch = z.infer<typeof searchSchema>
-const catalogParams = ({ q, sort, page }: CatalogSearch) => ({
+const catalogParams = ({ q, sort, page, origin, price, inStock }: CatalogSearch) => ({
   search: q,
+  origin,
+  price,
+  inStock,
   sort: sort === 'name' ? undefined : sort,
   page: page ?? 1,
   pageSize: PAGE_SIZE,
@@ -32,12 +41,12 @@ const catalogParams = ({ q, sort, page }: CatalogSearch) => ({
 export const Route = createFileRoute('/_shop/')({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => search,
-  loader: ({ context, deps }) => context.queryClient.prefetchQuery(getGetProductsQueryOptions(catalogParams(deps))),
+  loader: ({ context, deps }) => context.queryClient.prefetchQuery(getGetSearchProductsQueryOptions(catalogParams(deps))),
   component: Catalog,
 })
 
 function Catalog() {
-  const { q, sort, page = 1 } = Route.useSearch()
+  const { q, sort, page = 1, origin, price, inStock } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const router = useRouter()
   const [term, setTerm] = useState(q ?? '')
@@ -76,7 +85,12 @@ function Catalog() {
     return () => clearTimeout(t)
   }, [term, q, navigate, router])
 
-  const products = useGetProducts(catalogParams({ q, sort, page }), { query: { placeholderData: keepPreviousData } })
+  const products = useGetSearchProducts(catalogParams({ q, sort, page, origin, price, inStock }), {
+    query: { placeholderData: keepPreviousData },
+  })
+  // A filter changes the results, not the place on the page.
+  const filter = (patch: Partial<CatalogSearch>) =>
+    navigate({ search: (s) => ({ ...s, ...patch, page: undefined }), resetScroll: false })
   const total = Number(products.data?.totalCount ?? 0)
 
   return (
@@ -139,6 +153,18 @@ function Catalog() {
           )}
         </div>
 
+        {products.data && (
+          <Facets
+            listing={products.data}
+            origin={origin ?? []}
+            price={price}
+            inStock={inStock ?? false}
+            onOrigin={(o) => filter({ origin: o.length ? o : undefined })}
+            onPrice={(p) => filter({ price: p })}
+            onInStock={(v) => filter({ inStock: v || undefined })}
+          />
+        )}
+
         {products.isError ? (
           <ErrorState error={products.error} onRetry={() => products.refetch()} />
         ) : products.isPending ? (
@@ -156,7 +182,7 @@ function Catalog() {
         ) : (
           <Empty className="border">
             <EmptyHeader>
-              <EmptyTitle>Nothing matches “{q}”</EmptyTitle>
+              <EmptyTitle>{q ? `Nothing matches “${q}”` : 'Nothing matches these filters'}</EmptyTitle>
               <EmptyDescription>Try an origin like Etiopie, or a word like mlýnek.</EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -168,6 +194,52 @@ function Catalog() {
           onPage={(p) => navigate({ search: (s) => ({ ...s, page: p === 1 ? undefined : p }) })}
         />
       </section>
+    </div>
+  )
+}
+
+const priceLabel = (from?: number | string | null, to?: number | string | null) =>
+  from == null ? `Under ${formatMoney(to!)}` : to == null ? `${formatMoney(from)} and more` : `${formatMoney(from)}–${formatMoney(to)}`
+
+// The counts come with the results: how many products each choice would
+// leave for the text searched.
+function Facets(props: {
+  listing: ProductListing
+  origin: string[]
+  price?: string
+  inStock: boolean
+  onOrigin: (origin: string[]) => void
+  onPrice: (price?: string) => void
+  onInStock: (inStock: boolean) => void
+}) {
+  const { listing, origin, price, inStock } = props
+  const chip = (pressed: boolean, label: string, count: number | string, onClick: () => void) => (
+    <Button
+      key={label}
+      size="sm"
+      variant={pressed ? 'default' : 'outline'}
+      aria-pressed={pressed}
+      disabled={!pressed && Number(count) === 0}
+      onClick={onClick}
+    >
+      {label}
+      <span className="tabular opacity-70">{count}</span>
+    </Button>
+  )
+
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label="Filters">
+      {chip(inStock, 'In stock', listing.inStock, () => props.onInStock(!inStock))}
+      <span className="mx-1 h-5 border-l" />
+      {listing.origins.map((o) =>
+        chip(origin.includes(o.origin), o.origin, o.count, () =>
+          props.onOrigin(origin.includes(o.origin) ? origin.filter((x) => x !== o.origin) : [...origin, o.origin]),
+        ),
+      )}
+      <span className="mx-1 h-5 border-l" />
+      {listing.prices.map((p) =>
+        chip(price === p.key, priceLabel(p.from, p.to), p.count, () => props.onPrice(price === p.key ? undefined : p.key)),
+      )}
     </div>
   )
 }

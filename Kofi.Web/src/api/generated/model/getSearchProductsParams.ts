@@ -5,8 +5,11 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type GetProductsParams = {
+export type GetSearchProductsParams = {
 search?: string;
+origin?: string[];
+price?: string;
+inStock?: boolean;
 sort?: string;
 /**
  * @pattern ^-?(?:0|[1-9]\d*)$

@@ -34,7 +34,7 @@ export function SubscribeDialog({ product }: { product: ProductDetail }) {
   // starts at once. Otherwise the customer authorises one at the provider.
   const savedCard = useGetPaymentCard().data?.label
   const chargeSaved = !!savedCard && !newCard
-  const activate = usePostSubscriptionsIdActivate({ mutation: onDone('Subscription started', '/subscriptions', '/orders', '/products') })
+  const activate = usePostSubscriptionsIdActivate({ mutation: onDone('Subscription started', '/subscriptions', '/orders', '/products', '/search/products') })
   const subscribe = usePostSubscriptions({
     mutation: {
       onSuccess: (s) =>

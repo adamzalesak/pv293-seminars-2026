@@ -7,10 +7,11 @@ import { Button } from '@/components/ui/button'
 import { toastAddedToCart } from '@/lib/added-to-cart'
 import { useCart } from '@/lib/cart'
 import { formatMoney } from '@/lib/format'
+import { stockOf, UNKNOWN_STOCK_LIMIT } from '@/lib/stock'
 
 export function ProductTile({ product }: { product: ProductSummary }) {
   const cart = useCart()
-  const stock = Number(product.stockQuantity ?? 0)
+  const stock = stockOf(product.stockQuantity)
   const price = Number(product.price ?? 0)
   const name = product.name ?? ''
 
@@ -50,8 +51,11 @@ export function ProductTile({ product }: { product: ProductSummary }) {
         <div className="mt-auto flex items-center justify-between pt-3">
           <div>
             <div className="text-lg font-semibold tabular">{formatMoney(price)}</div>
-            {stock > 0 && stock <= 15 && <div className="text-xs text-muted-foreground">Only {stock} left</div>}
+            {stock !== null && stock > 0 && stock <= 15 && (
+              <div className="text-xs text-muted-foreground">Only {stock} left</div>
+            )}
             {stock === 0 && <div className="text-xs text-muted-foreground">Out of stock</div>}
+            {stock === null && <div className="text-xs text-muted-foreground">Stock not confirmed</div>}
           </div>
           <Button
             size="icon-lg"
@@ -59,7 +63,7 @@ export function ProductTile({ product }: { product: ProductSummary }) {
             aria-label={`Add ${name} to cart`}
             disabled={stock === 0}
             onClick={() => {
-              cart.add({ productId: product.id!, name, imageUrl: product.imageUrl, price, stock })
+              cart.add({ productId: product.id!, name, imageUrl: product.imageUrl, price, stock: stock ?? UNKNOWN_STOCK_LIMIT })
               toastAddedToCart(name, () => cart.setOpen(true))
             }}
           >

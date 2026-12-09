@@ -1,7 +1,8 @@
 # KoFI
 
 KoFI remains one deployable system. Catalog, Warehouse, Ordering,
-Subscriptions and Marketing own their models and database schemas. A module
+Subscriptions and Marketing own their models and database schemas; Search
+keeps an OpenSearch index built from Catalog and Warehouse. A module
 references another module's Contracts assembly, never its implementation.
 Contracts contain plain records only, in three folders: `Queries/` (what the
 module answers, with the answer), `Commands/` (what it can be asked to do)
@@ -25,7 +26,8 @@ starts with `StockCounted` and goes on with `StockReceived`, `StockReserved`,
 `StockReleased` and `ShelfLocationChanged`. The product is folded from its
 events: a decision returns an event, `Apply` returns the next state. The
 current stock is an inline snapshot (`mt_doc_product`), saved with the
-events and rebuilt from them on startup. Reservations are Marten documents
+events and rebuilt from them on startup; `GET /warehouse/stock` and
+`GET /warehouse/products/{id}/stock` read it. Reservations are Marten documents
 (`mt_doc_stockreservation`). `GET /warehouse/valuation?at=` values the
 stock at a weighted average purchase price at any moment since the stream
 began; `GET /warehouse/products/{id}/stock-outs` tells when and for how long
@@ -134,8 +136,8 @@ your PATH (the .NET SDK from Homebrew), add the SDK directory to PATH, e.g.
 `export PATH="$(brew --prefix dotnet)/libexec:$PATH"`, or install the CLI
 from https://get.aspire.dev.
 
-Aspire starts PostgreSQL, the external payment-provider stand-in, MailPit,
-the API and the web client. Local development uses HTTP. The provider is
+Aspire starts PostgreSQL, OpenSearch (about half a gigabyte of memory), the
+external payment-provider stand-in, MailPit, the API and the web client. Local development uses HTTP. The provider is
 not part of KoFI. Without SMTP configuration, e-mails are logged.
 
 | Role | Email | Password |
@@ -186,6 +188,18 @@ aggregate: a product is plain data. Slices use CatalogDbContext directly,
 store a new product with `Storage.Insert` and are unit-tested without a
 database.
 
+Search has no table and no domain: it keeps a products index in OpenSearch
+and answers the product listing itself (`GET /search/products`). The index
+is fed by the snapshot Catalog publishes after every change
+(`ProductChangedIntegrationEvent`, the whole product with a version) and by
+the stock Warehouse publishes after every movement
+(`StockLevelChangedIntegrationEvent`, with the version of the product's
+stream). Both go into one document; each part accepts only a higher version
+of its own, so a late message does not overwrite a newer one. Aspire starts
+OpenSearch empty; once the API runs, Search asks Catalog and Warehouse to
+send everything again (`RepublishProducts`, `RepublishStockLevels`). The
+product detail stays with Catalog and asks Warehouse for the stock.
+
 The separate Contracts assembly contains only the public queries, commands
 and events, as records.
 Kofi remains the composition root.
@@ -229,21 +243,20 @@ subscription choices and validates the ShippingAddress input rules.
 
 Host-level technical coordination lives in Kofi/Host under namespace Kofi.Host.
 
-## Seminar 8 patches
+## Seminar 9 patches
 
-The four seminar steps are in `patches/`. In the `seminar-8` start
+The three seminar steps are in `patches/`. In the `seminar-9` start
 checkout, apply them in order from the repository root. Run the commands
 one at a time during the exercise so you can inspect each change. These
 `git apply` commands work in Git Bash, PowerShell and Command Prompt.
 
 ```text
-git apply patches/01-warehouse-documents.patch
-git apply patches/02-event-sourced-product.patch
-git apply patches/03-write-model.patch
-git apply patches/04-projections.patch
+git apply patches/01-warehouse-deploys-alone.patch
+git apply patches/02-rabbitmq.patch
+git apply patches/03-warehouse-unreachable.patch
 ```
 
 Each patch builds on the previous one. To inspect the current changes after
 any step, run `git diff --stat`. The commands do not create commits. The
-`seminar-8-solution` state already contains the result, so apply the
-patches only to `seminar-8`.
+`seminar-9-solution` state already contains the result, so apply the
+patches only to `seminar-9`.

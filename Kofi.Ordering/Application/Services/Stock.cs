@@ -1,7 +1,6 @@
 using Kofi.Common.Domain;
 using Kofi.Ordering.Domain.Orders;
 using Kofi.Warehouse.Contracts.Commands;
-using Kofi.Warehouse.Contracts.Events;
 using Wolverine;
 
 namespace Kofi.Ordering.Application.Services;
@@ -14,9 +13,9 @@ public static class Stock
     // Warehouse answers right away, in a transaction of its own.
     public static async Task Reserve(IMessageBus bus, Guid reservationId, IEnumerable<OrderItem> items, CancellationToken ct)
     {
-        var answer = await bus.InvokeAsync<object>(new ReserveStock(reservationId, Lines(items)), ct);
+        var result = await bus.InvokeAsync<StockReservationResult>(new ReserveStock(reservationId, Lines(items)), ct);
 
-        if (answer is StockUnavailableIntegrationEvent)
+        if (!result.Reserved)
         {
             throw new DomainRuleException("Not enough stock.");
         }

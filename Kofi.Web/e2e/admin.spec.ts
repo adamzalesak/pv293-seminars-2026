@@ -9,7 +9,7 @@ test('an administrator adds, edits, prices, withdraws and restores a product', a
     await page.getByRole('button', { name: 'New product' }).click()
     await page.getByLabel('Name').fill(name)
     await page.getByLabel('Price (EUR)').fill('14.20')
-    await page.getByLabel('Origin').fill('Keňa')
+    await page.getByLabel('Origin', { exact: true }).fill('Keňa')
     await page.getByRole('button', { name: 'Add product' }).click()
     await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible()
     await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Draft')
@@ -39,15 +39,17 @@ test('an administrator adds, edits, prices, withdraws and restores a product', a
 
     await page.goto(`/?q=${encodeURIComponent(name)}`)
     await expect(page.getByRole('heading', { name })).toBeVisible()
-    await expect(page.getByText('€15.80')).toBeVisible()
+    // The search matches other test products too; this one's tile has the price.
+    await expect(page.getByRole('article').filter({ hasText: name }).getByText('€15.80')).toBeVisible()
     await page.getByRole('link', { name }).click()
     await expect(page.getByText('Washed, blackcurrant and tomato')).toBeVisible()
   } finally {
     // Leave the catalogue as the seed made it, whatever happened above.
     const login = await request.post('/api/auth/login', { data: { email: 'admin@kofi.test', password: 'Admin123!' } })
     const { accessToken } = await login.json()
-    const found = await (await request.get(`/api/products?search=${encodeURIComponent(name)}`)).json()
-    for (const product of found.items) {
+    const found = await (await request.get(`/api/search/products?search=${encodeURIComponent(name)}`)).json()
+    // Fuzzy search finds seeded coffee too (Kenya ~ Keňa); only this test's products go.
+    for (const product of found.items.filter((p: { name: string }) => p.name.startsWith('Test Kenya AA'))) {
       await request.post(`/api/products/${product.id}/deactivate`, { headers: { Authorization: `Bearer ${accessToken}` } })
     }
   }
@@ -92,12 +94,16 @@ test('sell-through keeps coffee purchasable but does not offer a new subscriptio
   await page.getByRole('button', { name: `Actions for ${name}` }).click()
   await page.getByRole('menuitem', { name: 'Sell remaining stock' }).click()
   await expect(row).toContainText('Sell-through')
-  const data = await (await request.get(`/api/products?search=${encodeURIComponent(name)}`)).json()
-  const product = data.items.find((p: { name: string }) => p.name === name)
-  expect(product.canBeSold).toBe(true)
-  expect(product.canBeSubscribed).toBe(false)
+  // The listing comes from the search index, a moment behind Catalog.
+  let product: { id: string; canBeSold: boolean; canBeSubscribed: boolean } | undefined
+  await expect(async () => {
+    const data = await (await request.get(`/api/search/products?search=${encodeURIComponent(name)}`)).json()
+    product = data.items.find((p: { name: string }) => p.name === name)
+    expect(product?.canBeSubscribed).toBe(false)
+  }).toPass({ timeout: 10_000 })
+  expect(product!.canBeSold).toBe(true)
   await signIn(page, 'petra@example.com', 'Customer123!')
-  await page.goto(`/products/${product.id}`)
+  await page.goto(`/products/${product!.id}`)
   await expect(page.getByRole('button', { name: 'Add to cart', exact: true })).toBeEnabled()
   await expect(page.getByText('Drinking this regularly?')).toBeHidden()
   await expect(page.getByRole('button', { name: 'Continue to card' })).toBeHidden()

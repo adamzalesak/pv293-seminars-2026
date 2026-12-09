@@ -35,5 +35,9 @@ internal sealed class ModuleInitializer(CatalogDbContext db) : IModuleInitialize
             WHERE "Status" IN ('Active', 'Paused')
             AND NOT EXISTS (SELECT 1 FROM catalog."ProductSubscriptions")
             """, ct);
+        await db.Database.ExecuteSqlRawAsync("""
+            UPDATE catalog."Products" p SET "ActiveSubscriptionCount" =
+                (SELECT count(*) FROM catalog."ProductSubscriptions" s WHERE s."ProductId" = p."Id" AND s."IsActive")
+            """, ct);
     }
 }
