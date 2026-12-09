@@ -4,6 +4,7 @@ using Kofi;
 using Kofi.Catalog;
 using Kofi.Marketing;
 using Kofi.Ordering;
+using Kofi.Search;
 using Kofi.Subscriptions;
 using Kofi.Warehouse;
 
@@ -17,6 +18,9 @@ builder.Services.AddSubscriptionsModule(kofidb, moduleAssemblies);
 builder.Services.AddMarketingModule(kofidb, moduleAssemblies);
 // Catalog comes last: it loads its copy of the subscriptions after they are seeded.
 builder.Services.AddCatalogModule(kofidb, moduleAssemblies);
+// Without Aspire (codegen, tests) nothing listens there; the index is only reached at runtime.
+builder.Services.AddSearchModule(builder.Configuration.GetConnectionString("opensearch") ?? "http://localhost:9200",
+    moduleAssemblies);
 builder.AddKofiMessaging(moduleAssemblies);
 
 var app = builder.Build();

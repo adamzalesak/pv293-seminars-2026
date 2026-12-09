@@ -28,7 +28,7 @@ function AdminSubscription() {
   const subscription = useGetSubscriptionsId(subscriptionId, refreshWhileProcessing)
   const onDone = useOnDone()
   const prepare = usePostSubscriptionsIdDeliveriesDeliveryIdPrepare({
-    mutation: onDone('Delivery prepared', '/subscriptions', '/orders', '/products'),
+    mutation: onDone('Delivery prepared', '/subscriptions', '/orders', '/products', '/search/products'),
   })
 
   if (subscription.isPending) return <Skeleton className="h-96 rounded-xl" />

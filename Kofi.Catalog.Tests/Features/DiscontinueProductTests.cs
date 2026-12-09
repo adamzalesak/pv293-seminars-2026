@@ -33,7 +33,9 @@ public class DiscontinueProductTests
         var product = A(ProductStatus.Active);
         Assert.Same(WolverineContinue.NoProblems, DiscontinueProductEndpoint.Before(product));
 
-        Assert.IsType<NoContent>(DiscontinueProductEndpoint.Handle(product));
+        var (result, changed) = DiscontinueProductEndpoint.Handle(product);
+        Assert.IsType<NoContent>(result);
         Assert.Equal(ProductStatus.Discontinued, product.Status);
+        Assert.Equal(("Discontinued", 2), (changed.Status, changed.Version));
     }
 }

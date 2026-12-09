@@ -10,8 +10,8 @@ async function token(request: APIRequestContext, email: string, password: string
 
 async function placeOrder(request: APIRequestContext) {
   const petra = await token(request, 'petra@example.com', 'Customer123!')
-  const kolumbie = (await (await request.get('/api/products?search=Kolumbie')).json()).items[0]
-  const lungo = (await (await request.get('/api/products?search=Lungo')).json()).items[0]
+  const kolumbie = (await (await request.get('/api/search/products?search=Huila')).json()).items[0]
+  const lungo = (await (await request.get('/api/search/products?search=Lungo')).json()).items[0]
   const order = await request.post('/api/orders', {
     headers: petra,
     data: { customerName: 'Petra Nováková', street: 'Kounicova 12', city: 'Brno', zip: '60200', items: [{ productId: kolumbie.id, quantity: 1 }, { productId: lungo.id, quantity: 1 }] },
@@ -70,7 +70,7 @@ test('a cancelled order stays cancelled and keeps no money', async ({ request })
 
   // Cancelling again or changing a cancelled order is refused.
   expect((await request.post(`/api/orders/${paid}/cancel`, { headers: admin })).ok()).toBeFalsy()
-  const lungo = (await (await request.get('/api/products?search=Lungo')).json()).items[0]
+  const lungo = (await (await request.get('/api/search/products?search=Lungo')).json()).items[0]
   const add = await request.post(`/api/orders/${paid}/items`, { headers: admin, data: { productId: lungo.id, quantity: 1 } })
   expect(add.ok()).toBeFalsy()
   const detail = await (await request.get(`/api/orders/${paid}`, { headers: admin })).json()

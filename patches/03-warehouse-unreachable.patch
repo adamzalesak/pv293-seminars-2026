@@ -1,0 +1,396 @@
+diff --git a/Kofi.Catalog/Features/GetProduct.cs b/Kofi.Catalog/Features/GetProduct.cs
+index c43de0b..3755b46 100644
+--- a/Kofi.Catalog/Features/GetProduct.cs
++++ b/Kofi.Catalog/Features/GetProduct.cs
+@@ -1,5 +1,4 @@
+ using Kofi.Catalog.Persistence;
+-using Kofi.Warehouse.Contracts.Queries;
+ using Microsoft.AspNetCore.Http.HttpResults;
+ using Microsoft.EntityFrameworkCore;
+ using Wolverine.Http;
+@@ -13,7 +12,8 @@ public record ProductDetail
+     public required string Name { get; init; }
+     public required string Description { get; init; }
+     public required decimal Price { get; init; }
+-    public required int StockQuantity { get; init; }
++    // Null when the warehouse did not answer: unknown, not sold out.
++    public required int? StockQuantity { get; init; }
+     public required bool IsActive { get; init; }
+     public required string Status { get; init; }
+     public required bool CanBeSold { get; init; }
+@@ -55,7 +55,7 @@ public static class GetProductEndpoint
+             return TypedResults.NotFound();
+         }
+ 
+-        var stock = await bus.InvokeAsync<AvailableStock>(new GetAvailableStock([detail.Id]), ct);
+-        return TypedResults.Ok(detail with { StockQuantity = stock.Of(detail.Id) });
++        var stock = await StockLevels.Of(bus, [detail.Id], ct);
++        return TypedResults.Ok(detail with { StockQuantity = stock?.Of(detail.Id) });
+     }
+ }
+diff --git a/Kofi.Catalog/Features/StockLevels.cs b/Kofi.Catalog/Features/StockLevels.cs
+new file mode 100644
+index 0000000..bab8561
+--- /dev/null
++++ b/Kofi.Catalog/Features/StockLevels.cs
+@@ -0,0 +1,26 @@
++using Kofi.Warehouse.Contracts.Queries;
++using Wolverine;
++
++namespace Kofi.Catalog.Features;
++
++// The warehouse may be out of reach (ADR-0016). Without its answer within a
++// second the stock is unknown, which is not none: the product can still be
++// ordered, and the reservation decides. A question nobody waits for any more
++// expires, so the warehouse does not answer it when it is back.
++public static class StockLevels
++{
++    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(1);
++
++    public static async Task<AvailableStock?> Of(IMessageBus bus, IReadOnlyList<Guid> productIds, CancellationToken ct)
++    {
++        try
++        {
++            return await bus.InvokeAsync<AvailableStock>(new GetAvailableStock(productIds),
++                new DeliveryOptions { DeliverWithin = Wait }, ct, Wait);
++        }
++        catch (TimeoutException)
++        {
++            return null;
++        }
++    }
++}
+diff --git a/Kofi.Ordering/Application/Services/Stock.cs b/Kofi.Ordering/Application/Services/Stock.cs
+index dd0558d..56ddafb 100644
+--- a/Kofi.Ordering/Application/Services/Stock.cs
++++ b/Kofi.Ordering/Application/Services/Stock.cs
+@@ -10,10 +10,15 @@ public static class Stock
+     public static List<StockLine> Lines(IEnumerable<OrderItem> items) =>
+         items.Select(i => new StockLine(i.ProductId, i.Quantity.Value)).ToList();
+ 
+-    // Warehouse answers right away, in a transaction of its own.
++    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(1);
++
++    // Warehouse answers right away, in a transaction of its own. When it is out
++    // of reach, the caller gets a TimeoutException after a second, and the
++    // request expires, so the warehouse does not reserve for nobody later.
+     public static async Task Reserve(IMessageBus bus, Guid reservationId, IEnumerable<OrderItem> items, CancellationToken ct)
+     {
+-        var result = await bus.InvokeAsync<StockReservationResult>(new ReserveStock(reservationId, Lines(items)), ct);
++        var result = await bus.InvokeAsync<StockReservationResult>(new ReserveStock(reservationId, Lines(items)),
++            new DeliveryOptions { DeliverWithin = Wait }, ct, Wait);
+ 
+         if (!result.Reserved)
+         {
+diff --git a/Kofi/Host/ProblemDetailsExceptionHandler.cs b/Kofi/Host/ProblemDetailsExceptionHandler.cs
+index f51ab68..52cc13a 100644
+--- a/Kofi/Host/ProblemDetailsExceptionHandler.cs
++++ b/Kofi/Host/ProblemDetailsExceptionHandler.cs
+@@ -62,6 +62,13 @@ public class ProblemDetailsExceptionHandler(
+                 Title = "Changed meanwhile",
+                 Detail = "The data changed after it was loaded. Reload it and try again.",
+             },
++            // The warehouse did not answer in time (ADR-0016).
++            TimeoutException => new ProblemDetails
++            {
++                Status = StatusCodes.Status503ServiceUnavailable,
++                Title = "Warehouse unreachable",
++                Detail = "The warehouse did not answer. Try again in a moment.",
++            },
+             _ => new ProblemDetails
+             {
+                 Status = StatusCodes.Status500InternalServerError,
+diff --git a/README.md b/README.md
+index 612afd6..6fbb530 100644
+--- a/README.md
++++ b/README.md
+@@ -1,8 +1,10 @@
+ # KoFI
+ 
+-KoFI remains one deployable system. Catalog, Warehouse, Ordering,
+-Subscriptions and Marketing own their models and database schemas; Search
+-keeps an OpenSearch index built from Catalog and Warehouse. A module
++KoFI has two deployables (ADR-0016): the shop in the cloud (`Kofi`) and the
++warehouse in the hall (`Kofi.Warehouse`), joined by RabbitMQ. Catalog,
++Ordering, Subscriptions and Marketing own their models and database schemas
++in the shop; Search keeps an OpenSearch index built from Catalog and
++Warehouse; the warehouse has its own database. A module
+ references another module's Contracts assembly, never its implementation.
+ Contracts contain plain records only, in three folders: `Queries/` (what the
+ module answers, with the answer), `Commands/` (what it can be asked to do)
+@@ -21,7 +23,7 @@ stock, created by Warehouse when Catalog publishes
+ with the purchase price of a unit.
+ 
+ Warehouse is event sourced (ADR-0014). Every product has a stream of
+-movements in Marten, schema `warehouse` (`mt_events`, `mt_streams`): it
++movements in Marten, in the warehouse's own database (`mt_events`, `mt_streams`): it
+ starts with `StockCounted` and goes on with `StockReceived`, `StockReserved`,
+ `StockReleased` and `ShelfLocationChanged`. The product is folded from its
+ events: a decision returns an event, `Apply` returns the next state. The
+@@ -32,7 +34,8 @@ events and rebuilt from them on startup; `GET /warehouse/stock` and
+ stock at a weighted average purchase price at any moment since the stream
+ began; `GET /warehouse/products/{id}/stock-outs` tells when and for how long
+ a product was sold out. Both fold the events when asked. Marten also keeps
+-Wolverine's messages, for every module, in schema `wolverine`.
++the warehouse's Wolverine messages; the shop keeps its own in PostgreSQL,
++schema `wolverine`.
+ 
+ Every command, query and event is a Wolverine handler (ADR-0011). Each handler
+ runs in its own transaction against its own module's DbContext, together with
+@@ -43,7 +46,8 @@ own transaction, and changes it only by a command message. A web order is saved
+ reserve its goods (`ReserveStock`) and the answer confirms the order (`New`,
+ confirmation e-mail) or rejects it (`Rejected`). Only an order that is `New`
+ can be paid. The administrator's added item is reserved at once, with
+-`InvokeAsync(ReserveStock)` in Warehouse's own transaction; a cancelled order
++`InvokeAsync(ReserveStock)` in Warehouse's own transaction (over RabbitMQ,
++see below); a cancelled order
+ or a removed item sends `ReturnStock`. External card charges and e-mails are
+ outside any rollback.
+ 
+@@ -136,8 +140,9 @@ your PATH (the .NET SDK from Homebrew), add the SDK directory to PATH, e.g.
+ `export PATH="$(brew --prefix dotnet)/libexec:$PATH"`, or install the CLI
+ from https://get.aspire.dev.
+ 
+-Aspire starts PostgreSQL, OpenSearch (about half a gigabyte of memory), the
+-external payment-provider stand-in, MailPit, the API and the web client. Local development uses HTTP. The provider is
++Aspire starts PostgreSQL, OpenSearch (about half a gigabyte of memory),
++RabbitMQ, the warehouse service, the external payment-provider stand-in,
++MailPit, the API and the web client. Local development uses HTTP. The provider is
+ not part of KoFI. Without SMTP configuration, e-mails are logged.
+ 
+ | Role | Email | Password |
+@@ -204,6 +209,26 @@ The separate Contracts assembly contains only the public queries, commands
+ and events, as records.
+ Kofi remains the composition root.
+ 
++## Warehouse service
++
++`Kofi.Warehouse` runs as its own process with its own database
++(`warehousedb`) and keeps its endpoints (stock, restock, shelf location, valuation,
++stock-outs); it checks the shop's tokens with the same signing key. Everything
++the shop sends the warehouse (its commands and queries, and
++`ProductCreatedIntegrationEvent`) goes to the `warehouse` queue in RabbitMQ;
++the warehouse publishes its events to the `warehouse-events` exchange, bound
++to the shop's `shop` queue, and Wolverine hands each event to every handler of
++it. The outbox on both sides
++keeps messages while the broker or the other side is away.
++
++The handlers and the code that sends did not change: `InvokeAsync` to the
++warehouse waits for the reply over RabbitMQ (ADR-0017). It waits one second;
++the question expires with it. Without an answer the product detail
++returns `stockQuantity: null` (unknown, not sold out) and adding an item to
++an order answers 503; the listing comes from the search index and shows the
++stock the warehouse last announced. A web order is saved either way and is
++confirmed once the warehouse is back.
++
+ ## Tests and solution folders
+ 
+ Each module has its own Kofi.<Module>.Tests project next to its implementation
+diff --git a/docs/adr/0001-single-deployable-system.md b/docs/adr/0001-single-deployable-system.md
+index de198f5..fbc88e5 100644
+--- a/docs/adr/0001-single-deployable-system.md
++++ b/docs/adr/0001-single-deployable-system.md
+@@ -1,6 +1,6 @@
+ # ADR-0001: KoFI will be one deployable system
+ 
+-**Status:** Accepted (Seminar 1)
++**Status:** Accepted (Seminar 1), amended by [ADR-0016](0016-the-warehouse-runs-on-site-as-a-separate-service.md)
+ 
+ ## Context
+ 
+diff --git a/docs/adr/0016-the-warehouse-runs-on-site-as-a-separate-service.md b/docs/adr/0016-the-warehouse-runs-on-site-as-a-separate-service.md
+new file mode 100644
+index 0000000..12b9c26
+--- /dev/null
++++ b/docs/adr/0016-the-warehouse-runs-on-site-as-a-separate-service.md
+@@ -0,0 +1,27 @@
++# ADR-0016: The warehouse runs on site as a separate service
++Status: Accepted (Seminar 9)
++Amends: ADR-0001 (one deployable system)
++## Context
++A three-hour internet outage stopped the warehouse: the staff work against
++the shop in the cloud, so nothing could be picked or received, and the
++courier left empty. A backup line makes an outage rarer; offline scanners
++do not keep one shared stock for two people picking the same product, a
++stock count and the reservations of orders.
++
++Decision drivers, in priority order:
++1. Availability of the warehouse without the internet.
++2. Availability of the shop without the warehouse.
++## Decision
++The warehouse runs in the hall as its own service with its own database.
++Messages between it and the shop go through RabbitMQ, which runs in the
++cloud, with the outbox on both sides: while the hall is offline, the
++warehouse's outgoing messages wait in its outbox and the incoming ones in
++the broker. When the warehouse does not answer, the shop goes on without
++it: the listing shows the stock last announced (ADR-0015), the detail shows
++it as unknown and adding an item to an order fails with 503.
++## Consequences
+++ Staff keep working when the internet is down; messages wait.
+++ The shop keeps selling when the warehouse is unreachable.
++− Two deployments, a broker, and a network between modules.
++− Each deployment keeps its own messages; the shop now in PostgreSQL.
++− The product detail cannot always show stock.
+diff --git a/docs/adr/0017-synchronous-calls-to-the-warehouse-are-request-reply-over-the-broker.md b/docs/adr/0017-synchronous-calls-to-the-warehouse-are-request-reply-over-the-broker.md
+new file mode 100644
+index 0000000..d6edac1
+--- /dev/null
++++ b/docs/adr/0017-synchronous-calls-to-the-warehouse-are-request-reply-over-the-broker.md
+@@ -0,0 +1,19 @@
++# ADR-0017: Synchronous calls to the warehouse are request/reply over the broker
++Status: Accepted (Seminar 9)
++## Context
++The product detail asks for stock, and adding an item to an order
++reserves it at once; both wait for the warehouse's answer. Which
++way the question travels is a separate choice from what the shop does
++without an answer (ADR-0016).
++
++Decision driver: simplicity, one way of talking to the warehouse.
++
++Considered: a REST API on the warehouse. The same dependency and the same
++timeout; better for callers that do not share our messages.
++## Decision
++The calls stay `InvokeAsync` and go over RabbitMQ as request/reply with a
++timeout of one second; the request expires with it.
++## Consequences
+++ No new API, no second client.
++− The shop still depends on the warehouse synchronously.
++− Every product detail goes through the broker and back.
+diff --git a/docs/architecture/kofi.c4 b/docs/architecture/kofi.c4
+index 13946c3..3a89ce1 100644
+--- a/docs/architecture/kofi.c4
++++ b/docs/architecture/kofi.c4
+@@ -7,7 +7,9 @@
+ // module. Since seminar 7 Wolverine carries the messages between modules
+ // (ADR-0010, ADR-0011); since seminar 8 Warehouse keeps its stock as events
+ // in Marten (ADR-0014). Since seminar 9 the Search module answers from an
+-// OpenSearch index (ADR-0015).
++// OpenSearch index (ADR-0015). Since seminar 9 the warehouse runs in the
++// hall as a service of its own, with its own database, and talks to the shop
++// through RabbitMQ (ADR-0016, ADR-0017).
+ //
+ // Two views of level 3: "modules" shows how the modules work together,
+ // "technical" shows the project structure and shared references without
+@@ -59,7 +61,7 @@ model {
+ 
+     api = container 'Kofi' {
+       technology 'ASP.NET Core 10'
+-      description 'One deployable: the host and six modules'
++      description 'The shop in the cloud: the host and five modules'
+ 
+       host = component 'Kofi' {
+         technology 'ASP.NET Core, Wolverine'
+@@ -85,21 +87,6 @@ model {
+       host -> catalog.impl 'composes'
+       catalog.impl -> common 'references'
+ 
+-      warehouse = module 'Warehouse' {
+-        description 'Available stock'
+-        impl = component 'Kofi.Warehouse' {
+-          technology 'C# / Marten'
+-          description 'Stock as events, reservations and the warehouse schema'
+-        }
+-        contracts = component 'Kofi.Warehouse.Contracts' {
+-          technology 'Records: queries, commands, events'
+-          description 'What other modules may use'
+-        }
+-        impl -> contracts 'implements'
+-      }
+-      host -> warehouse.impl 'composes'
+-      warehouse.impl -> common 'references'
+-
+       search = module 'Search' {
+         description 'Finding products: text, typos, filters with counts'
+         impl = component 'Kofi.Search' {
+@@ -158,18 +145,46 @@ model {
+       subscriptions.impl -[call]-> ordering.contracts 'requests orders and customers'
+       subscriptions.impl -[call]-> catalog.contracts 'asks about products'
+       ordering.impl -[call]-> catalog.contracts 'gets product details and sale eligibility'
+-      ordering.impl -[call]-> warehouse.contracts 'reserves stock'
+-      catalog.impl -[call]-> warehouse.contracts 'reads the stock of a product'
++      ordering.impl -[call]-> warehouse.contracts 'reserves stock (over RabbitMQ)'
++      catalog.impl -[call]-> warehouse.contracts 'reads the stock of a product (request/reply over RabbitMQ)'
+       search.impl -[event]-> catalog.contracts 'handles ProductChanged; indexes the snapshot'
+-      search.impl -[event]-> warehouse.contracts 'handles StockLevelChanged; indexes the stock'
+-      warehouse.impl -[event]-> catalog.contracts 'handles ProductCreated; starts the stock'
+-      ordering.impl -[event]-> warehouse.contracts 'handles StockReserved and StockUnavailable; confirms or rejects the order'
++
+       ordering.impl -[call]-> marketing.contracts 'validates coupons'
+       marketing.impl -[event]-> subscriptions.contracts 'handles SubscriptionActivated; issues a referral code'
+       catalog.impl -[event]-> subscriptions.contracts 'handles subscription events; tracks active subscriptions for popular sorting'
+       marketing.impl -[event]-> ordering.contracts 'handles OrderPaid; records the coupon use'
+     }
+ 
++    warehouse = container 'Kofi.Warehouse' {
++      technology 'ASP.NET Core, Wolverine, Marten'
++      description 'The warehouse in the hall: stock as events, reservations; a deployable of its own'
++      impl = component 'Kofi.Warehouse' {
++        technology 'C# / Marten'
++        description 'Stock as events, reservations, the warehouse endpoints'
++      }
++      contracts = component 'Kofi.Warehouse.Contracts' {
++        technology 'Records: queries, commands, events'
++        description 'What the shop may send and receive'
++      }
++      impl -> contracts 'implements'
++    }
++
++    broker = container 'Message broker' {
++      technology 'RabbitMQ'
++      description 'In the cloud; carries messages between the shop and the warehouse'
++      style {
++        shape queue
++      }
++    }
++
++    warehouseDb = container 'Warehouse database' {
++      technology 'PostgreSQL 17'
++      description 'Events, documents and messages of the warehouse'
++      style {
++        shape cylinder
++      }
++    }
++
+     web = container 'Kofi.Web' {
+       technology 'React, TypeScript'
+       description 'The shop and its administration, in the browser'
+@@ -188,15 +203,21 @@ model {
+ 
+     db = container 'Database' {
+       technology 'PostgreSQL 17'
+-      description 'One schema per module'
++      description 'One schema per module of the shop, and its messages'
+       style {
+         shape cylinder
+       }
+     }
+ 
+     web -> api 'calls' 'JSON over HTTPS'
++    web -> warehouse 'restocks, moves shelves, values the stock' 'JSON over HTTPS'
+     catalog.impl -> db 'owns the catalog schema; reads subscriptions schema once at startup' 'SQL (EF Core)'
+-    warehouse.impl -> db 'owns the warehouse schema; keeps the messages of every module' 'SQL (Marten)'
++    warehouse.impl -> warehouseDb 'owns its events, documents and messages' 'SQL (Marten)'
++    warehouse.impl -> broker 'listens to its queue; publishes its events' 'AMQP'
++    api -> broker 'sends to the warehouse; listens to its events' 'AMQP'
++    warehouse.impl -[event]-> catalog.contracts 'handles ProductCreated; starts the stock'
++    ordering.impl -[event]-> warehouse.contracts 'handles StockReserved and StockUnavailable; confirms or rejects the order'
++    search.impl -[event]-> warehouse.contracts 'handles StockLevelChanged; indexes the stock'
+     search.impl -> index 'writes and queries the products index' 'JSON over HTTP'
+     ordering.impl -> db 'owns the ordering schema' 'SQL (EF Core)'
+     subscriptions.impl -> db 'owns the subscriptions schema' 'SQL (EF Core)'
+@@ -231,13 +252,13 @@ views {
+ 
+   view modules of api {
+     title 'KoFI — modules and how they work together (C4 L3)'
+-    include catalog, search, warehouse, ordering, subscriptions, marketing
++    include catalog, search, ordering, subscriptions, marketing, warehouse.contracts
+     autoLayout TopBottom
+   }
+ 
+   view technical of api {
+     title 'KoFI — project structure and shared references (C4 L3, technical)'
+-    include host, common, catalog.impl, catalog.contracts, search.impl, warehouse.impl, warehouse.contracts, ordering.impl, ordering.contracts, subscriptions.impl, subscriptions.contracts, marketing.impl, marketing.contracts
++    include host, common, catalog.impl, catalog.contracts, search.impl, ordering.impl, ordering.contracts, subscriptions.impl, subscriptions.contracts, marketing.impl, marketing.contracts
+     exclude * -[call]-> *
+     exclude * -[event]-> *
+     autoLayout TopBottom

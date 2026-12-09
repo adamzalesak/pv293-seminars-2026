@@ -1,0 +1,157 @@
+diff --git a/Kofi.AppHost/AppHost.cs b/Kofi.AppHost/AppHost.cs
+index 168a368..765214c 100644
+--- a/Kofi.AppHost/AppHost.cs
++++ b/Kofi.AppHost/AppHost.cs
+@@ -21,19 +21,27 @@ var opensearch = builder.AddContainer("opensearch", "opensearchproject/opensearc
+     .WithEnvironment("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
+     .WithHttpHealthCheck("/_cluster/health");
+ 
++// The broker between the shop and the warehouse. It runs in the cloud with
++// the shop; while the hall is offline, the warehouse's messages wait in its outbox.
++var rabbit = builder.AddRabbitMQ("rabbit").WithManagementPlugin();
++
+ // The warehouse as a service of its own, with its own database. Locally it
+ // shares the PostgreSQL server; in the hall it would have its own.
+ var warehousedb = postgres.AddDatabase("warehousedb");
+ builder.AddDotnetProject("warehouse", "../Kofi.Warehouse/Kofi.Warehouse.csproj")
+     .WithReference(warehousedb)
+-    .WaitFor(warehousedb);
++    .WithReference(rabbit)
++    .WaitFor(warehousedb)
++    .WaitFor(rabbit);
+ 
+ var api = builder.AddDotnetProject("api", "../Kofi/Kofi.csproj")
+     .WithReference(db)
+     .WithReference(mail)
+     .WithReference(payments)
++    .WithReference(rabbit)
+     .WithEnvironment("ConnectionStrings__opensearch", opensearch.GetEndpoint("http"))
+     .WaitFor(db)
++    .WaitFor(rabbit)
+     .WaitFor(opensearch);
+ 
+ // The provider calls the shop back after every payment decision.
+diff --git a/Kofi.AppHost/Kofi.AppHost.csproj b/Kofi.AppHost/Kofi.AppHost.csproj
+index cdee174..9f8d282 100644
+--- a/Kofi.AppHost/Kofi.AppHost.csproj
++++ b/Kofi.AppHost/Kofi.AppHost.csproj
+@@ -5,6 +5,7 @@
+     <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
+     <PackageReference Include="Aspire.Hosting.JavaScript" Version="17.0.0" />
+     <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.0" />
++    <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.0.0" />
+     <PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" Version="17.0.0" />
+   </ItemGroup>
+ 
+diff --git a/Kofi.Warehouse/Kofi.Warehouse.csproj b/Kofi.Warehouse/Kofi.Warehouse.csproj
+index 645971d..b38578d 100644
+--- a/Kofi.Warehouse/Kofi.Warehouse.csproj
++++ b/Kofi.Warehouse/Kofi.Warehouse.csproj
+@@ -17,6 +17,7 @@
+     <PackageReference Include="WolverineFx.Marten" Version="7.0.0-rc.7" />
+     <PackageReference Include="WolverineFx.RuntimeCompilation" Version="7.0.0-rc.7" />
+     <PackageReference Include="WolverineFx.FluentValidation" Version="7.0.0-rc.7" />
++    <PackageReference Include="WolverineFx.RabbitMQ" Version="7.0.0-rc.7" />
+     <PackageReference Include="Marten.Newtonsoft" Version="10.0.0-rc.5" />
+   </ItemGroup>
+ </Project>
+diff --git a/Kofi.Warehouse/Program.cs b/Kofi.Warehouse/Program.cs
+index 6550727..320e274 100644
+--- a/Kofi.Warehouse/Program.cs
++++ b/Kofi.Warehouse/Program.cs
+@@ -8,6 +8,7 @@ using JasperFx.Events;
+ using Kofi.Common.Abstractions;
+ using Kofi.Common.Bootstrap;
+ using Kofi.Warehouse;
++using Kofi.Warehouse.Contracts.Events;
+ using Kofi.Warehouse.Host;
+ using Microsoft.AspNetCore.Authentication.JwtBearer;
+ using Microsoft.IdentityModel.Tokens;
+@@ -19,6 +20,7 @@ using Wolverine;
+ using Wolverine.ErrorHandling;
+ using Wolverine.FluentValidation;
+ using Wolverine.Persistence;
++using Wolverine.RabbitMQ;
+ 
+ // The warehouse runs in the hall as a service of its own (ADR-0016): its own
+ // process and database, and Marten keeps its messages.
+@@ -57,6 +59,20 @@ builder.Host.UseWolverine(opts =>
+         opts.Discovery.IncludeAssembly(assembly);
+     }
+ 
++    // Everything for the warehouse arrives in its queue; its events go to an
++    // exchange, whoever listens. The outbox keeps them while the broker is out
++    // of reach.
++    opts.UseRabbitMq(new Uri(builder.Configuration.GetConnectionString("rabbit") ?? "amqp://localhost"))
++        .AutoProvision();
++    opts.ListenToRabbitQueue("warehouse");
++    opts.Publish(rule =>
++    {
++        rule.MessagesFromNamespaceContaining<StockReservedIntegrationEvent>();
++        rule.ToRabbitExchange("warehouse-events");
++    });
++    opts.Policies.UseDurableOutboxOnAllSendingEndpoints();
++    opts.Policies.UseDurableInboxOnAllListeners();
++
+     // The code around the handlers is generated when the service starts.
+     opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
+     opts.Policies.AutoApplyTransactions();
+diff --git a/Kofi/HostRegistration.cs b/Kofi/HostRegistration.cs
+index b6241d9..26a42c3 100644
+--- a/Kofi/HostRegistration.cs
++++ b/Kofi/HostRegistration.cs
+@@ -17,6 +17,7 @@ using Kofi.Services;
+ using Kofi.Subscriptions.Application.Features.Subscriptions.ProcessDueDeliveries;
+ using Kofi.Subscriptions.Contracts.Events;
+ using Kofi.Subscriptions.Domain.Subscriptions;
++using Kofi.Warehouse.Contracts.Commands;
+ using Kofi.Warehouse.Contracts.Events;
+ using Microsoft.EntityFrameworkCore;
+ using OpenTelemetry.Metrics;
+@@ -30,6 +31,7 @@ using Wolverine.Http;
+ using Wolverine.Http.FluentValidation;
+ using Wolverine.Persistence;
+ using Wolverine.Postgresql;
++using Wolverine.RabbitMQ;
+ 
+ namespace Kofi;
+ 
+@@ -125,6 +127,26 @@ public static class HostRegistration
+             // A typed HTTP client is built by a factory the generated code cannot inline.
+             opts.CodeGeneration.AlwaysUseServiceLocationFor<IPaymentGatewayClient>();
+ 
++            // The warehouse runs elsewhere (ADR-0016): what it is asked or told
++            // goes to its queue in RabbitMQ, and its events come to ours. The
++            // handlers and the code that sends do not change: InvokeAsync
++            // waits for the reply from the warehouse instead of a local handler.
++            opts.UseRabbitMq(new Uri(builder.Configuration.GetConnectionString("rabbit") ?? "amqp://localhost"))
++                .AutoProvision()
++                .BindExchange("warehouse-events").ToQueue("shop");
++            opts.Publish(rule =>
++            {
++                rule.MessagesFromAssembly(typeof(ReserveStock).Assembly);
++                rule.Message<ProductCreatedIntegrationEvent>();
++                rule.ToRabbitQueue("warehouse");
++            });
++            // Wolverine hands each event from this queue to every handler of it.
++            opts.ListenToRabbitQueue("shop");
++            // A message to the warehouse is stored with the change that sends it
++            // and leaves after the commit, even if the broker is away for a while.
++            opts.Policies.UseDurableOutboxOnAllSendingEndpoints();
++            opts.Policies.UseDurableInboxOnAllListeners();
++
+             // A message waits in the database until its handler is done, so a
+             // crash does not lose it.
+             opts.Policies.UseDurableLocalQueues();
+diff --git a/Kofi/Kofi.csproj b/Kofi/Kofi.csproj
+index d35414e..e3230a5 100644
+--- a/Kofi/Kofi.csproj
++++ b/Kofi/Kofi.csproj
+@@ -17,6 +17,7 @@
+     <PackageReference Include="WolverineFx.RuntimeCompilation" Version="7.0.0-rc.7" />
+     <PackageReference Include="WolverineFx.EntityFrameworkCore" Version="7.0.0-rc.7" />
+     <PackageReference Include="WolverineFx.Postgresql" Version="7.0.0-rc.7" />
++    <PackageReference Include="WolverineFx.RabbitMQ" Version="7.0.0-rc.7" />
+     <PackageReference Include="WolverineFx.FluentValidation" Version="7.0.0-rc.7" />
+     <PackageReference Include="WolverineFx.Http.FluentValidation" Version="7.0.0-rc.7" />
+   </ItemGroup>

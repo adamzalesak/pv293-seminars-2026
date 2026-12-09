@@ -65,7 +65,12 @@ function Checkout() {
       }
       cart.clear()
       const settled = await settledOrder(order.id!)
-      await invalidate(queryClient, '/orders', '/products')
+      await invalidate(queryClient, '/orders', '/products', '/search/products')
+      if (settled.status === 'Pending') {
+        toast.info('Your order is placed. We’re still checking the stock; you can pay once it’s confirmed.')
+        navigate({ to: '/orders/$orderId', params: { orderId: order.id! } })
+        return
+      }
       if (settled.status !== 'New') {
         toast.error('Some of the goods are no longer in stock, so the order wasn’t accepted.')
         navigate({ to: '/orders/$orderId', params: { orderId: order.id! } })
@@ -79,6 +84,17 @@ function Checkout() {
       }
     },
   })
+
+  // The cart is emptied as soon as the order is saved; until the stock is
+  // checked, say so instead of showing an empty checkout.
+  if (cart.lines.length === 0 && place.isPending) {
+    return (
+      <p role="status" className="flex items-center gap-2 text-muted-foreground">
+        <Spinner />
+        Placing your order and checking the stock…
+      </p>
+    )
+  }
 
   if (cart.lines.length === 0 && !place.isSuccess) {
     return (

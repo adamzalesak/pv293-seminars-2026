@@ -18,7 +18,7 @@ export async function authHeader(request: APIRequestContext, email: string, pass
 // becomes a paid order a few seconds later.
 export async function activeSubscription(request: APIRequestContext) {
   const petra = await authHeader(request, 'petra@example.com', 'Customer123!')
-  const kolumbie = (await (await request.get('/api/products?search=Kolumbie')).json()).items[0]
+  const kolumbie = (await (await request.get('/api/search/products?search=Huila')).json()).items[0]
   const created = await request.post('/api/subscriptions', {
     headers: petra,
     data: { productId: kolumbie.id, quantity: 1, intervalDays: 14, firstDeliveryOn: today() },
@@ -39,10 +39,15 @@ export async function activeSubscription(request: APIRequestContext) {
 // after the product, so the first restock may have to wait for it.
 export async function restock(request: APIRequestContext, name: string, quantity: number) {
   const admin = await authHeader(request, 'admin@kofi.test', 'Admin123!')
-  const found = await (await request.get(`/api/products?includeInactive=true&search=${encodeURIComponent(name)}`, { headers: admin })).json()
-  const product = found.items.find((p: { name: string }) => p.name === name)
+  // The search index lists a new product a moment after Catalog has it.
+  let product: { id: string } | undefined
   await expect(async () => {
-    const response = await request.post(`/api/products/${product.id}/restock`, { headers: admin, data: { quantity, unitCost: 6 } })
+    const found = await (await request.get(`/api/search/products?includeInactive=true&search=${encodeURIComponent(name)}`, { headers: admin })).json()
+    product = found.items.find((p: { name: string }) => p.name === name)
+    expect(product).toBeDefined()
+  }).toPass({ timeout: 15_000 })
+  await expect(async () => {
+    const response = await request.post(`/api/products/${product!.id}/restock`, { headers: admin, data: { quantity, unitCost: 6 } })
     expect(response.status()).toBe(204)
   }).toPass({ timeout: 15_000 })
 }

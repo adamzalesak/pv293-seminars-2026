@@ -5,8 +5,8 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import {
-  getGetProductsQueryOptions,
-  useGetProducts,
+  getGetSearchProductsQueryOptions,
+  useGetSearchProducts,
   useGetProductsId,
   usePostProducts,
   usePostProductsIdActivate,
@@ -51,19 +51,19 @@ import { useOnDone } from '@/lib/use-on-done'
 const allProducts = { pageSize: 100, includeInactive: true }
 
 export const Route = createFileRoute('/admin/products')({
-  loader: ({ context }) => context.queryClient.prefetchQuery(getGetProductsQueryOptions(allProducts)),
+  loader: ({ context }) => context.queryClient.prefetchQuery(getGetSearchProductsQueryOptions(allProducts)),
   component: AdminProducts,
 })
 
 type Action = { kind: 'edit' | 'price' | 'restock' | 'shelf' | 'stock-outs' | 'deactivate'; product: ProductSummary } | null
 
 function AdminProducts() {
-  const products = useGetProducts(allProducts)
+  const products = useGetSearchProducts(allProducts)
   const [creating, setCreating] = useState(false)
   const [action, setAction] = useState<Action>(null)
   const onDone = useOnDone()
-  const discontinue = usePostProductsIdDiscontinue({ mutation: onDone('Product set to sell-through', '/products') })
-  const activate = usePostProductsIdActivate({ mutation: onDone('Product back on sale', '/products') })
+  const discontinue = usePostProductsIdDiscontinue({ mutation: onDone('Product set to sell-through', '/products', '/search/products') })
+  const activate = usePostProductsIdActivate({ mutation: onDone('Product back on sale', '/products', '/search/products') })
 
   return (
     <>
@@ -103,7 +103,7 @@ function AdminProducts() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">{p.origin ?? '—'}</TableCell>
                   <TableCell className="text-muted-foreground">{p.roastedOn ? formatDate(p.roastedOn) : '—'}</TableCell>
-                  <TableCell className="text-right tabular">{p.stockQuantity}</TableCell>
+                  <TableCell className="text-right tabular">{p.stockQuantity ?? '—'}</TableCell>
                   <TableCell className="text-right tabular">{formatMoney(p.price ?? 0)}</TableCell>
                   <TableCell>
                     <DropdownMenu>
@@ -167,7 +167,7 @@ function CreateProductDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     resolver: zodResolver(productSchema),
     defaultValues: { name: '', description: '', price: '', origin: '', roastedOn: '' },
   })
-  const create = usePostProducts({ mutation: onDone('Product added', '/products') })
+  const create = usePostProducts({ mutation: onDone('Product added', '/products', '/search/products') })
   const err = form.formState.errors
 
   return (
@@ -262,7 +262,7 @@ function EditProductForm({ product, onClose }: { product: ProductDetail; onClose
       roastedOn: product.roastedOn ?? '',
     },
   })
-  const update = usePutProductsId({ mutation: onDone('Product updated', '/products') })
+  const update = usePutProductsId({ mutation: onDone('Product updated', '/products', '/search/products') })
   const err = form.formState.errors
 
   return (
@@ -367,7 +367,7 @@ function NumberDialog({
 
 function PriceDialog({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
   const onDone = useOnDone()
-  const change = usePutProductsIdPrice({ mutation: onDone('Price changed', '/products') })
+  const change = usePutProductsIdPrice({ mutation: onDone('Price changed', '/products', '/search/products') })
   return (
     <NumberDialog
       title="Change price"
@@ -384,7 +384,7 @@ function PriceDialog({ product, onClose }: { product: ProductSummary; onClose: (
 
 function RestockDialog({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
   const onDone = useOnDone()
-  const restock = usePostProductsIdRestock({ mutation: onDone('Stock added', '/products') })
+  const restock = usePostProductsIdRestock({ mutation: onDone('Stock added', '/products', '/search/products') })
   const [quantity, setQuantity] = useState('10')
   const [unitCost, setUnitCost] = useState('')
   const q = Number(quantity)
@@ -458,7 +458,7 @@ function StockOutsDialog({ product, onClose }: { product: ProductSummary; onClos
 
 function ShelfDialog({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
   const onDone = useOnDone()
-  const move = usePutProductsIdShelfLocation({ mutation: onDone('Moved to another shelf', '/products') })
+  const move = usePutProductsIdShelfLocation({ mutation: onDone('Moved to another shelf', '/products', '/search/products') })
   const [shelf, setShelf] = useState('')
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -490,7 +490,7 @@ function ShelfDialog({ product, onClose }: { product: ProductSummary; onClose: (
 
 function DeactivateDialog({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
   const onDone = useOnDone()
-  const deactivate = usePostProductsIdDeactivate({ mutation: onDone('Product taken off sale', '/products') })
+  const deactivate = usePostProductsIdDeactivate({ mutation: onDone('Product taken off sale', '/products', '/search/products') })
   return (
     <AlertDialog open onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent>

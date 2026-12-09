@@ -12,4 +12,11 @@ public class Product
     public string? ImageUrl { get; set; }
     public DateOnly? RoastedOn { get; set; }
     public string? Origin { get; set; }
+
+    // Running subscriptions for the product, counted from the copy of the
+    // subscriptions, so that the snapshot can carry it.
+    public int ActiveSubscriptionCount { get; set; }
+
+    // Grows with every change; the snapshot Catalog publishes carries it.
+    public int Version { get; set; } = 1;
 }

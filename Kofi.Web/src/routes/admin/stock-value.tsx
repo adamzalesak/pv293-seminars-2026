@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
-import { useGetProducts, useGetWarehouseValuation } from '@/api/generated/endpoints'
+import { useGetSearchProducts, useGetWarehouseValuation } from '@/api/generated/endpoints'
 import { PageTitle } from '@/components/page-title'
 import { ErrorState } from '@/components/states'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/admin/stock-value')({
 function StockValue() {
   const [at, setAt] = useState('')
   const valuation = useGetWarehouseValuation(at ? { at } : undefined)
-  const products = useGetProducts({ pageSize: 100, includeInactive: true })
+  const products = useGetSearchProducts({ pageSize: 100, includeInactive: true })
   const names = new Map(products.data?.items.map((p) => [p.id, p.name]) ?? [])
 
   return (

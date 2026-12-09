@@ -8,7 +8,7 @@ import {
   getGetOrdersIdQueryOptions,
   useDeleteOrdersIdItemsItemId,
   useGetOrdersId,
-  useGetProducts,
+  useGetSearchProducts,
   usePostOrdersIdCancel,
   usePostOrdersIdItems,
   usePostOrdersIdResendConfirmation,
@@ -59,9 +59,9 @@ function AdminOrder() {
   const order = useGetOrdersId(orderId)
   const onDone = useOnDone()
   const ship = usePostOrdersIdShip({ mutation: onDone('Marked as shipped', '/orders') })
-  const cancel = usePostOrdersIdCancel({ mutation: onDone('Order cancelled', '/orders', '/products') })
+  const cancel = usePostOrdersIdCancel({ mutation: onDone('Order cancelled', '/orders', '/products', '/search/products') })
   const resend = usePostOrdersIdResendConfirmation({ mutation: onDone('Confirmation sent again') })
-  const removeItem = useDeleteOrdersIdItemsItemId({ mutation: onDone('Item removed', '/orders', '/products') })
+  const removeItem = useDeleteOrdersIdItemsItemId({ mutation: onDone('Item removed', '/orders', '/products', '/search/products') })
 
   if (order.isPending) return <Skeleton className="h-96 rounded-xl" />
   if (order.isError) return <ErrorState error={order.error} onRetry={() => order.refetch()} />
@@ -258,8 +258,8 @@ function AddItemDialog({ orderId }: { orderId: string }) {
   const [productId, setProductId] = useState('')
   const [quantity, setQuantity] = useState(1)
   const onDone = useOnDone()
-  const products = useGetProducts({ pageSize: 100 }, { query: { enabled: open } })
-  const add = usePostOrdersIdItems({ mutation: onDone('Item added', '/orders', '/products') })
+  const products = useGetSearchProducts({ pageSize: 100 }, { query: { enabled: open } })
+  const add = usePostOrdersIdItems({ mutation: onDone('Item added', '/orders', '/products', '/search/products') })
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

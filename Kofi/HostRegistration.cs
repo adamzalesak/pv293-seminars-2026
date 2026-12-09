@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Reflection;
 using FluentValidation;
+using JasperFx.CodeGeneration;
 using JasperFx.Core;
 using JasperFx.Events;
 using Kofi.Auth;
+using Kofi.Catalog.Contracts.Events;
 using Kofi.Common.Middleware;
 using Kofi.Common.Bootstrap;
 using Kofi.Common.Abstractions;
@@ -14,6 +16,9 @@ using Kofi.Host;
 
 using Kofi.Services;
 using Kofi.Subscriptions.Application.Features.Subscriptions.ProcessDueDeliveries;
+using Kofi.Subscriptions.Contracts.Events;
+using Kofi.Subscriptions.Domain.Subscriptions;
+using Kofi.Warehouse.Contracts.Events;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using OpenTelemetry.Metrics;
@@ -70,9 +75,32 @@ public static class HostRegistration
 
         builder.Host.UseWolverine(opts =>
         {
-            // Every handler of an event runs on its own: its own queue and
-            // transaction, so one failing reaction does not stop the others.
-            opts.MultipleHandlerBehavior = MultipleHandlerBehavior.Separated;
+            // Wolverine 7 runs every handler of an event on its own: its own
+            // queue and transaction, so one failing reaction does not stop the others.
+            // The code around the handlers is generated when the app starts;
+            // `codegen write` only writes it out to read.
+            opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
+
+            // The facts about one subscription or one product are handled in
+            // the order they happened, by every handler of them: one
+            // subscription, one lane. A saga's messages are grouped by its id.
+            opts.MessagePartitioning
+                .UseInferredMessageGrouping()
+                .ByPropertyNamed(nameof(SubscriptionActivated.SubscriptionId), nameof(ProductChangedIntegrationEvent.ProductId))
+                .PublishToPartitionedLocalMessaging("subscriptions", 4, topology =>
+                {
+                    topology.Message(typeof(SubscriptionActivated));
+                    topology.Message(typeof(SubscriptionProductChanged));
+                    topology.Message(typeof(SubscriptionCancelled));
+                    topology.Message(typeof(SubscriptionActivatedIntegrationEvent));
+                    topology.Message(typeof(SubscriptionProductChangedIntegrationEvent));
+                    topology.Message(typeof(SubscriptionCancelledIntegrationEvent));
+                });
+            opts.MessagePartitioning.PublishToPartitionedLocalMessaging("products", 4, topology =>
+            {
+                topology.Message(typeof(ProductChangedIntegrationEvent));
+                topology.Message(typeof(StockLevelChangedIntegrationEvent));
+            });
 
             // Handlers are found by Wolverine's convention: a name ending in
             // Handler, a saga, an HTTP endpoint.
@@ -120,7 +148,7 @@ public static class HostRegistration
             // the data read afresh. This holds for InvokeAsync too.
             opts.OnException<DbUpdateConcurrencyException>()
                 .Or<EventStreamUnexpectedMaxEventIdException>()
-                .Or<Marten.Exceptions.ExistingStreamIdCollisionException>()
+                .Or<ExistingStreamIdCollisionException>()
                 .Or<PostgresException>(e => e is { SqlState: PostgresErrorCodes.UniqueViolation, TableName: "mt_events" }
                     or { SqlState: "MT003" })
                 .RetryWithCooldown(50.Milliseconds(), 100.Milliseconds(), 250.Milliseconds());

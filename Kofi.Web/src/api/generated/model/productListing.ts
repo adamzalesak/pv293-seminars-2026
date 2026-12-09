@@ -4,9 +4,11 @@
  * Kofi | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { OriginFacet } from './originFacet';
+import type { PriceFacet } from './priceFacet';
 import type { ProductSummary } from './productSummary';
 
-export interface PagedResultOfProductSummary {
+export interface ProductListing {
   items: ProductSummary[];
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   page: number | string;
@@ -14,4 +16,8 @@ export interface PagedResultOfProductSummary {
   pageSize: number | string;
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   totalCount: number | string;
+  origins: OriginFacet[];
+  prices: PriceFacet[];
+  /** @pattern ^-?(?:0|[1-9]\d*)$ */
+  inStock: number | string;
 }

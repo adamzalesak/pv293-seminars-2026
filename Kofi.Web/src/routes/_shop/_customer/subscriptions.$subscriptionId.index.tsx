@@ -6,7 +6,7 @@ import {
   getGetSubscriptionsIdQueryOptions,
   useDeleteSubscriptionsIdDeliveriesDeliveryIdExtrasProductId,
   useGetPaymentCard,
-  useGetProducts,
+  useGetSearchProducts,
   useGetSubscriptionsId,
   usePostSubscriptionsIdActivate,
   usePostSubscriptionsIdCancel,
@@ -74,7 +74,7 @@ function SubscriptionPage() {
   const cancel = usePostSubscriptionsIdCancel({ mutation: onDone('Subscription cancelled', '/subscriptions') })
   const authorise = useMutation({ mutationFn: () => authoriseCard(subscriptionId) })
   const savedCard = useGetPaymentCard().data?.label
-  const activate = usePostSubscriptionsIdActivate({ mutation: onDone('Subscription started', '/subscriptions', '/orders', '/products') })
+  const activate = usePostSubscriptionsIdActivate({ mutation: onDone('Subscription started', '/subscriptions', '/orders', '/products', '/search/products') })
   const removeExtra = useDeleteSubscriptionsIdDeliveriesDeliveryIdExtrasProductId({
     mutation: onDone('Extra removed', '/subscriptions'),
   })
@@ -276,7 +276,7 @@ function ChangePlanDialog({ subscription }: { subscription: SubscriptionDetail }
   const [quantity, setQuantity] = useState(Number(subscription.quantity))
   const [intervalDays, setIntervalDays] = useState(Number(subscription.intervalDays))
   const onDone = useOnDone()
-  const products = useGetProducts({ pageSize: 100 }, { query: { enabled: open } })
+  const products = useGetSearchProducts({ pageSize: 100 }, { query: { enabled: open } })
   const coffees = products.data?.items.filter((p) => p.roastedOn && p.canBeSubscribed) ?? []
   const save = usePutSubscriptionsIdPlan({ mutation: onDone('Plan changed', '/subscriptions') })
 
@@ -363,7 +363,7 @@ function AddExtraDialog({ subscriptionId, deliveryId }: { subscriptionId: string
   const [productId, setProductId] = useState('')
   const [quantity, setQuantity] = useState(1)
   const onDone = useOnDone()
-  const products = useGetProducts({ pageSize: 100 }, { query: { enabled: open } })
+  const products = useGetSearchProducts({ pageSize: 100 }, { query: { enabled: open } })
   const add = usePostSubscriptionsIdDeliveriesDeliveryIdExtras({ mutation: onDone('Added to the delivery', '/subscriptions') })
 
   return (

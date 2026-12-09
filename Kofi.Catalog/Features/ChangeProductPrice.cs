@@ -1,4 +1,5 @@
 using FluentValidation;
+using Kofi.Catalog.Contracts.Events;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Wolverine.Http;
@@ -22,9 +23,9 @@ public class ChangeProductPriceValidator : AbstractValidator<ChangeProductPriceR
 public static class ChangeProductPriceEndpoint
 {
     [WolverinePut("/products/{id}/price"), Authorize(Roles.Administrator), Tags("Products")]
-    public static NoContent Handle(ChangeProductPriceRequest request, [Entity] Product product)
+    public static (NoContent, ProductChangedIntegrationEvent) Handle(ChangeProductPriceRequest request, [Entity] Product product)
     {
         product.Price = new Price(request.Price, "EUR");
-        return TypedResults.NoContent();
+        return (TypedResults.NoContent(), product.Changed());
     }
 }

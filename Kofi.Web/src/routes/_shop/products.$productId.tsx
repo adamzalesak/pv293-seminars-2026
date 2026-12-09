@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toastAddedToCart } from '@/lib/added-to-cart'
 import { useCart } from '@/lib/cart'
 import { formatDate, formatMoney } from '@/lib/format'
+import { stockOf, UNKNOWN_STOCK_LIMIT } from '@/lib/stock'
 import { useUser } from '@/lib/session'
 
 export const Route = createFileRoute('/_shop/products/$productId')({
@@ -31,11 +32,12 @@ function ProductDetail() {
   if (product.isError) return <ErrorState error={product.error} onRetry={() => product.refetch()} />
 
   const p = product.data
-  const stock = Number(p.stockQuantity ?? 0)
+  const stock = stockOf(p.stockQuantity)
+  const limit = stock ?? UNKNOWN_STOCK_LIMIT
   const price = Number(p.price ?? 0)
   const name = p.name ?? ''
   const inCart = cart.lines.find((l) => l.productId === p.id)?.quantity ?? 0
-  const canAdd = p.canBeSold && stock - inCart > 0
+  const canAdd = p.canBeSold && limit - inCart > 0
 
   return (
     <div className="space-y-6">
@@ -103,7 +105,7 @@ function ProductDetail() {
               </>
             )}
             <dt className="text-muted-foreground">In stock</dt>
-            <dd className="tabular">{p.isActive ? stock : 'No longer sold'}</dd>
+            <dd className="tabular">{!p.isActive ? 'No longer sold' : (stock ?? 'Not confirmed')}</dd>
           </dl>
           <div className="text-3xl font-semibold tabular">{formatMoney(price)}</div>
           <div className="flex items-center gap-3">
@@ -118,7 +120,7 @@ function ProductDetail() {
                 variant="ghost"
                 size="icon"
                 aria-label="More"
-                onClick={() => setQuantity((q) => Math.min(Math.max(1, stock - inCart), q + 1))}
+                onClick={() => setQuantity((q) => Math.min(Math.max(1, limit - inCart), q + 1))}
               >
                 <Plus />
               </Button>
@@ -128,7 +130,7 @@ function ProductDetail() {
               className="flex-1"
               disabled={!canAdd}
               onClick={() => {
-                cart.add({ productId: p.id!, name, imageUrl: p.imageUrl, price, stock }, quantity)
+                cart.add({ productId: p.id!, name, imageUrl: p.imageUrl, price, stock: limit }, quantity)
                 toastAddedToCart(`${quantity} × ${name}`, () => cart.setOpen(true))
                 setQuantity(1)
               }}
