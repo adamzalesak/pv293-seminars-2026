@@ -1,3 +1,4 @@
+using Kofi.Catalog.Contracts.Events;
 using Kofi.Catalog.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -25,9 +26,9 @@ public static class DiscontinueProductEndpoint
     };
 
     [WolverinePost("/products/{id}/discontinue"), Authorize(Roles.Administrator), Tags("Products")]
-    public static NoContent Handle([NotBody] Product product)
+    public static (NoContent, ProductChangedIntegrationEvent) Handle([NotBody] Product product)
     {
         product.Status = ProductStatus.Discontinued;
-        return TypedResults.NoContent();
+        return (TypedResults.NoContent(), product.Changed());
     }
 }

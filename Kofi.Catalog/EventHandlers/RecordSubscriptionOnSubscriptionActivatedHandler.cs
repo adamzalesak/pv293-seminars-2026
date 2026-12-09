@@ -2,12 +2,13 @@ using Kofi.Catalog.Persistence;
 using Kofi.Common.Demo;
 using Kofi.Subscriptions.Contracts.Events;
 using Microsoft.Extensions.Options;
+using Wolverine;
 
 namespace Kofi.Catalog.EventHandlers;
 
 public static class RecordSubscriptionOnSubscriptionActivatedHandler
 {
-    public static async Task Handle(SubscriptionActivatedIntegrationEvent activated, CatalogDbContext db,
+    public static async Task<OutgoingMessages> Handle(SubscriptionActivatedIntegrationEvent activated, CatalogDbContext db,
         IOptions<DemoOptions> demo, CancellationToken ct)
     {
         if (demo.Value.PopularityFails)
@@ -15,6 +16,6 @@ public static class RecordSubscriptionOnSubscriptionActivatedHandler
             throw new InvalidOperationException("The popularity count is unavailable");
         }
 
-        await ProductSubscriptionCopy.Apply(db, activated.SubscriptionId, activated.Current, ct);
+        return await ProductSubscriptionCopy.Apply(db, activated.SubscriptionId, activated.Current, ct);
     }
 }

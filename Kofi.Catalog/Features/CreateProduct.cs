@@ -36,7 +36,7 @@ public class CreateProductValidator : AbstractValidator<CreateProductRequest>
 public static class CreateProductEndpoint
 {
     [WolverinePost("/products"), Authorize(Roles.Administrator), Tags("Products")]
-    public static (Created<CreateProductResponse>, Insert<Product>, ProductCreatedIntegrationEvent) Handle(
+    public static (Created<CreateProductResponse>, Insert<Product>, ProductCreatedIntegrationEvent, ProductChangedIntegrationEvent) Handle(
         CreateProductRequest request)
     {
         // A new product is prepared as a draft before it goes on sale.
@@ -55,6 +55,7 @@ public static class CreateProductEndpoint
         return (
             TypedResults.Created($"/products/{product.Id}", new CreateProductResponse { Id = product.Id, Name = product.Name }),
             Storage.Insert(product),
-            new ProductCreatedIntegrationEvent(product.Id));
+            new ProductCreatedIntegrationEvent(product.Id),
+            product.Snapshot());
     }
 }

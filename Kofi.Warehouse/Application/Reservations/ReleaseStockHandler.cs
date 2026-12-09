@@ -3,6 +3,7 @@ using Kofi.Warehouse.Contracts.Events;
 using Kofi.Warehouse.Domain.Products;
 using Kofi.Warehouse.Domain.Reservations;
 using Marten;
+using Wolverine;
 
 namespace Kofi.Warehouse.Application.Reservations;
 
@@ -10,9 +11,10 @@ namespace Kofi.Warehouse.Application.Reservations;
 // back, not an undo of the old one.
 public static class ReleaseStockHandler
 {
-    public static async Task<StockReleasedIntegrationEvent> Handle(ReleaseStock command, IDocumentSession session,
-        CancellationToken ct)
+    public static async Task<(StockReleasedIntegrationEvent, OutgoingMessages)> Handle(ReleaseStock command,
+        IDocumentSession session, CancellationToken ct)
     {
+        var levels = new OutgoingMessages();
         var reservation = await session.LoadAsync<StockReservation>(command.ReservationId, ct);
 
         if (reservation != null)
@@ -20,12 +22,12 @@ public static class ReleaseStockHandler
             foreach (var line in reservation.Release())
             {
                 var stream = await session.Events.FetchForWriting<Product>(line.ProductId, ct);
-                stream.AppendOne(stream.Aggregate!.Release(reservation.Id, new Quantity(line.Quantity)));
+                levels.Add(stream.Append(stream.Aggregate!.Release(reservation.Id, new Quantity(line.Quantity))));
             }
 
             session.Store(reservation);
         }
 
-        return new StockReleasedIntegrationEvent(command.ReservationId);
+        return (new StockReleasedIntegrationEvent(command.ReservationId), levels);
     }
 }

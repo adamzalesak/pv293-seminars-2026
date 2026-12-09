@@ -14,6 +14,7 @@ public class ModuleBoundaryTests
     private static readonly Assembly[] ModuleImplementations =
     [
         Assembly.Load("Kofi.Catalog"),
+        Assembly.Load("Kofi.Search"),
         Assembly.Load("Kofi.Warehouse"),
         Assembly.Load("Kofi.Ordering"),
         Assembly.Load("Kofi.Subscriptions"),
@@ -25,6 +26,7 @@ public class ModuleBoundaryTests
         .Build();
 
     [Theory]
+    [InlineData("Kofi.Search")]
     [InlineData("Kofi.Warehouse")]
     [InlineData("Kofi.Ordering")]
     [InlineData("Kofi.Subscriptions")]

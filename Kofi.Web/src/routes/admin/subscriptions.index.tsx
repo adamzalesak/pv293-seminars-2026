@@ -28,7 +28,7 @@ function AdminSubscriptions() {
   const onDone = useOnDone()
   const [result, setResult] = useState<ProcessDueDeliveriesResponse | null>(null)
   const processDue = usePostSubscriptionsProcessDue({
-    mutation: { ...onDone('Due deliveries processed', '/subscriptions', '/orders', '/products'), onMutate: () => setResult(null) },
+    mutation: { ...onDone('Due deliveries processed', '/subscriptions', '/orders', '/products', '/search/products'), onMutate: () => setResult(null) },
   })
 
   return (

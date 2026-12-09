@@ -60,7 +60,7 @@ public class ProblemDetailsExceptionHandler(
             // and decides again.
             DbUpdateConcurrencyException or EventStreamUnexpectedMaxEventIdException
                 // A product's stream started by someone else at the same moment.
-                or Marten.Exceptions.ExistingStreamIdCollisionException
+                or ExistingStreamIdCollisionException
                 // Two movements written to one product's stream at once: the
                 // stream version is unique, so the second one is refused
                 // (MT003 is Marten's own "the stream moved on").

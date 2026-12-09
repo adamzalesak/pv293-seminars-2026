@@ -52,13 +52,12 @@ public class CleanArchitectureTests
     [InlineData("DeactivateProduct")]
     [InlineData("DiscontinueProduct")]
     [InlineData("GetProduct")]
-    [InlineData("SearchProducts")]
     public void Slices_do_not_depend_on_each_other(string slice)
     {
         string[] slices =
         [
             "CreateProduct", "UpdateProduct", "ChangeProductPrice", "ActivateProduct", "DeactivateProduct",
-            "DiscontinueProduct", "GetProduct", "SearchProducts",
+            "DiscontinueProduct", "GetProduct",
         ];
         foreach (var other in slices.Where(s => s != slice))
         {

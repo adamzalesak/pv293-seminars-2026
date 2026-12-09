@@ -44,7 +44,7 @@ import type {
   GetOrdersIdPaymentReturnParams,
   GetOrdersParams,
   GetPaymentCardReturnParams,
-  GetProductsParams,
+  GetSearchProductsParams,
   GetWarehouseValuationParams,
   HttpValidationProblemDetails,
   IssueCouponCommand,
@@ -55,11 +55,11 @@ import type {
   OrderCountResponse,
   OrderDetail,
   OrderSummary,
-  PagedResultOfProductSummary,
   PaymentCard,
   ProblemDetails,
   ProcessDueDeliveriesResponse,
   ProductDetail,
+  ProductListing,
   RegisterCustomerCommand,
   RegisterCustomerResponse,
   RestockProductRequest,
@@ -129,7 +129,7 @@ export const postProductsIdActivate = async (id: string, options?: Parameters<ty
 
 export const getPostProductsIdActivateMutationKey = () => ['postProductsIdActivate'] as const;
 
-export const getPostProductsIdActivateMutationOptions = <TError = ErrorType<unknown>,
+export const getPostProductsIdActivateMutationOptions = <TError = ErrorType<ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postProductsIdActivate>>, TError,PostProductsIdActivateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postProductsIdActivate>>, TError,PostProductsIdActivateMutationVariables, TContext> => {
 
@@ -158,13 +158,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PostProductsIdActivateMutationResult = NonNullable<Awaited<ReturnType<typeof postProductsIdActivate>>>
 
-    export type PostProductsIdActivateMutationError = ErrorType<unknown>
+    export type PostProductsIdActivateMutationError = ErrorType<ProblemDetails>
     export type PostProductsIdActivateMutationVariables = {id: string}
 
     /**
  * @summary POST_products_id_activate
  */
-export const usePostProductsIdActivate = <TError = ErrorType<unknown>,
+export const usePostProductsIdActivate = <TError = ErrorType<ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postProductsIdActivate>>, TError,PostProductsIdActivateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof postProductsIdActivate>>,
@@ -219,7 +219,7 @@ return apiFetch<void>(getPutProductsIdPriceUrl(id),
 
 export const getPutProductsIdPriceMutationKey = () => ['putProductsIdPrice'] as const;
 
-export const getPutProductsIdPriceMutationOptions = <TError = ErrorType<HttpValidationProblemDetails>,
+export const getPutProductsIdPriceMutationOptions = <TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putProductsIdPrice>>, TError,PutProductsIdPriceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof putProductsIdPrice>>, TError,PutProductsIdPriceMutationVariables, TContext> => {
 
@@ -248,13 +248,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PutProductsIdPriceMutationResult = NonNullable<Awaited<ReturnType<typeof putProductsIdPrice>>>
     export type PutProductsIdPriceMutationBody = BodyType<ChangeProductPriceRequest>
-    export type PutProductsIdPriceMutationError = ErrorType<HttpValidationProblemDetails>
+    export type PutProductsIdPriceMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>
     export type PutProductsIdPriceMutationVariables = {id: string;data: BodyType<ChangeProductPriceRequest>}
 
     /**
  * @summary PUT_products_id_price
  */
-export const usePutProductsIdPrice = <TError = ErrorType<HttpValidationProblemDetails>,
+export const usePutProductsIdPrice = <TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putProductsIdPrice>>, TError,PutProductsIdPriceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof putProductsIdPrice>>,
@@ -354,115 +354,6 @@ export const usePostProducts = <TError = ErrorType<HttpValidationProblemDetails>
       return useMutation(getPostProductsMutationOptions(options), queryClient);
     }
 
-export const getGetProductsUrl = (params?: GetProductsParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/products?${stringifiedParams}` : `/products`
-}
-
-/**
- * GET_products
- * @summary GET_products
- */
-export const getProducts = async (params?: GetProductsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedResultOfProductSummary> => {
-
-  return apiFetch<PagedResultOfProductSummary>(getGetProductsUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetProductsQueryKey = (params?: GetProductsParams,) => {
-    return [
-    `/products`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getGetProductsQueryOptions = <TData = Awaited<ReturnType<typeof getProducts>>, TError = ErrorType<unknown>>(params?: GetProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProducts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetProductsQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProducts>>> = ({ signal }) => getProducts(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProducts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetProductsQueryResult = NonNullable<Awaited<ReturnType<typeof getProducts>>>
-export type GetProductsQueryError = ErrorType<unknown>
-
-
-export function useGetProducts<TData = Awaited<ReturnType<typeof getProducts>>, TError = ErrorType<unknown>>(
- params: undefined |  GetProductsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProducts>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getProducts>>,
-          TError,
-          Awaited<ReturnType<typeof getProducts>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetProducts<TData = Awaited<ReturnType<typeof getProducts>>, TError = ErrorType<unknown>>(
- params?: GetProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProducts>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getProducts>>,
-          TError,
-          Awaited<ReturnType<typeof getProducts>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetProducts<TData = Awaited<ReturnType<typeof getProducts>>, TError = ErrorType<unknown>>(
- params?: GetProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProducts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary GET_products
- */
-
-export function useGetProducts<TData = Awaited<ReturnType<typeof getProducts>>, TError = ErrorType<unknown>>(
- params?: GetProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProducts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetProductsQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
 export const getPostProductsIdDeactivateUrl = (id: string,) => {
 
 
@@ -492,7 +383,7 @@ export const postProductsIdDeactivate = async (id: string, options?: Parameters<
 
 export const getPostProductsIdDeactivateMutationKey = () => ['postProductsIdDeactivate'] as const;
 
-export const getPostProductsIdDeactivateMutationOptions = <TError = ErrorType<unknown>,
+export const getPostProductsIdDeactivateMutationOptions = <TError = ErrorType<ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postProductsIdDeactivate>>, TError,PostProductsIdDeactivateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postProductsIdDeactivate>>, TError,PostProductsIdDeactivateMutationVariables, TContext> => {
 
@@ -521,13 +412,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PostProductsIdDeactivateMutationResult = NonNullable<Awaited<ReturnType<typeof postProductsIdDeactivate>>>
 
-    export type PostProductsIdDeactivateMutationError = ErrorType<unknown>
+    export type PostProductsIdDeactivateMutationError = ErrorType<ProblemDetails>
     export type PostProductsIdDeactivateMutationVariables = {id: string}
 
     /**
  * @summary POST_products_id_deactivate
  */
-export const usePostProductsIdDeactivate = <TError = ErrorType<unknown>,
+export const usePostProductsIdDeactivate = <TError = ErrorType<ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postProductsIdDeactivate>>, TError,PostProductsIdDeactivateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof postProductsIdDeactivate>>,
@@ -647,7 +538,7 @@ export const getGetProductsIdQueryKey = (id: string,) => {
     }
 
 
-export const getGetProductsIdQueryOptions = <TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductsId>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getGetProductsIdQueryOptions = <TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void | ProblemDetails>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductsId>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -666,10 +557,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetProductsIdQueryResult = NonNullable<Awaited<ReturnType<typeof getProductsId>>>
-export type GetProductsIdQueryError = ErrorType<void>
+export type GetProductsIdQueryError = ErrorType<void | ProblemDetails>
 
 
-export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void>>(
+export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void | ProblemDetails>>(
  id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductsId>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getProductsId>>,
@@ -679,7 +570,7 @@ export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void>>(
+export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void | ProblemDetails>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductsId>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getProductsId>>,
@@ -689,7 +580,7 @@ export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void>>(
+export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void | ProblemDetails>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductsId>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
@@ -697,7 +588,7 @@ export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId
  * @summary GET_products_id
  */
 
-export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void>>(
+export function useGetProductsId<TData = Awaited<ReturnType<typeof getProductsId>>, TError = ErrorType<void | ProblemDetails>>(
  id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductsId>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -759,7 +650,7 @@ return apiFetch<void>(getPutProductsIdUrl(id),
 
 export const getPutProductsIdMutationKey = () => ['putProductsId'] as const;
 
-export const getPutProductsIdMutationOptions = <TError = ErrorType<HttpValidationProblemDetails>,
+export const getPutProductsIdMutationOptions = <TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putProductsId>>, TError,PutProductsIdMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof putProductsId>>, TError,PutProductsIdMutationVariables, TContext> => {
 
@@ -788,13 +679,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PutProductsIdMutationResult = NonNullable<Awaited<ReturnType<typeof putProductsId>>>
     export type PutProductsIdMutationBody = BodyType<UpdateProductRequest>
-    export type PutProductsIdMutationError = ErrorType<HttpValidationProblemDetails>
+    export type PutProductsIdMutationError = ErrorType<HttpValidationProblemDetails | ProblemDetails>
     export type PutProductsIdMutationVariables = {id: string;data: BodyType<UpdateProductRequest>}
 
     /**
  * @summary PUT_products_id
  */
-export const usePutProductsId = <TError = ErrorType<HttpValidationProblemDetails>,
+export const usePutProductsId = <TError = ErrorType<HttpValidationProblemDetails | ProblemDetails>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putProductsId>>, TError,PutProductsIdMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof putProductsId>>,
@@ -804,6 +695,123 @@ export const usePutProductsId = <TError = ErrorType<HttpValidationProblemDetails
       > => {
       return useMutation(getPutProductsIdMutationOptions(options), queryClient);
     }
+
+export const getGetSearchProductsUrl = (params?: GetSearchProductsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["origin"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/search/products?${stringifiedParams}` : `/search/products`
+}
+
+/**
+ * GET_search_products
+ * @summary GET_search_products
+ */
+export const getSearchProducts = async (params?: GetSearchProductsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProductListing> => {
+
+  return apiFetch<ProductListing>(getGetSearchProductsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSearchProductsQueryKey = (params?: GetSearchProductsParams,) => {
+    return [
+    `/search/products`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSearchProductsQueryOptions = <TData = Awaited<ReturnType<typeof getSearchProducts>>, TError = ErrorType<unknown>>(params?: GetSearchProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSearchProducts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSearchProductsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSearchProducts>>> = ({ signal }) => getSearchProducts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSearchProducts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSearchProductsQueryResult = NonNullable<Awaited<ReturnType<typeof getSearchProducts>>>
+export type GetSearchProductsQueryError = ErrorType<unknown>
+
+
+export function useGetSearchProducts<TData = Awaited<ReturnType<typeof getSearchProducts>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetSearchProductsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSearchProducts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSearchProducts>>,
+          TError,
+          Awaited<ReturnType<typeof getSearchProducts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSearchProducts<TData = Awaited<ReturnType<typeof getSearchProducts>>, TError = ErrorType<unknown>>(
+ params?: GetSearchProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSearchProducts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSearchProducts>>,
+          TError,
+          Awaited<ReturnType<typeof getSearchProducts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSearchProducts<TData = Awaited<ReturnType<typeof getSearchProducts>>, TError = ErrorType<unknown>>(
+ params?: GetSearchProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSearchProducts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary GET_search_products
+ */
+
+export function useGetSearchProducts<TData = Awaited<ReturnType<typeof getSearchProducts>>, TError = ErrorType<unknown>>(
+ params?: GetSearchProductsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSearchProducts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSearchProductsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getPostAuthLoginUrl = () => {
 

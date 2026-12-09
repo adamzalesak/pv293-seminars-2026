@@ -1,4 +1,5 @@
 using Kofi.Warehouse.Application.Features.Products.ChangeShelfLocation;
+using Kofi.Warehouse.Application.Features.Products.GetStock;
 using Kofi.Warehouse.Application.Features.Products.GetStockOuts;
 using Kofi.Warehouse.Application.Features.Products.RestockProduct;
 using Kofi.Warehouse.Application.Features.Valuation.GetStockValuation;
@@ -29,6 +30,13 @@ public static class StockEndpoints
             .RequireAuthorization(Roles.Administrator);
 
         var warehouse = app.MapGroup("/warehouse").WithTags("Warehouse").RequireAuthorization(Roles.Administrator);
+
+        // What is on the shelves now, per product.
+        warehouse.MapGet("/stock", async Task<Ok<StockResponse>> (IMessageBus bus) =>
+            TypedResults.Ok(await bus.InvokeAsync<StockResponse>(new GetStockQuery())));
+
+        warehouse.MapGet("/products/{id:guid}/stock", async Task<Ok<StockItem>> (IMessageBus bus, Guid id) =>
+            TypedResults.Ok((await bus.InvokeAsync<StockResponse>(new GetStockQuery { Id = id })).Items.Single()));
 
         // The stock and its value at any moment since the stream began; now without "at".
         warehouse.MapGet("/valuation", async Task<Ok<StockValuationResponse>> (IMessageBus bus, DateTime? at) =>

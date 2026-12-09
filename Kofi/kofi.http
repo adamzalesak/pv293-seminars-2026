@@ -27,11 +27,20 @@ Content-Type: application/json
 @paymentId = REPLACE-WITH-PAYMENT-ID
 @setupId = REPLACE-WITH-SETUP-ID
 
-### Catalogue
-GET {{host}}/products
+### Catalogue, from the search index
+GET {{host}}/search/products
 
 ### The catalogue is paged: page and pageSize (default 20, at most 100)
-GET {{host}}/products?page=2&pageSize=5
+GET {{host}}/search/products?page=2&pageSize=5
+
+### Search: accents and a wrong letter are forgiven
+GET {{host}}/search/products?search=mleta
+
+### Filter by origin, price range and stock; the answer counts what each filter leaves
+GET {{host}}/search/products?search=kava&origin=Etiopie&price=10-20&inStock=true
+
+### Order: price, price_desc, popular or name; with text the best match comes first
+GET {{host}}/search/products?sort=popular
 
 ### Restock at the price the roaster charged for a unit (administrator)
 POST {{host}}/products/{{productId}}/restock
@@ -42,6 +51,14 @@ Content-Type: application/json
   "quantity": 20,
   "unitCost": 6.40
 }
+
+### What is on the shelves now, per product (administrator)
+GET {{host}}/warehouse/stock
+Authorization: Bearer {{adminToken}}
+
+### The stock of one product: Kolumbie Huila 250 g (administrator)
+GET {{host}}/warehouse/products/7c1e9b42-0f3d-4a6e-8b25-d4f1a9c3e522/stock
+Authorization: Bearer {{adminToken}}
 
 ### The stock and its value at purchase prices, now (administrator)
 GET {{host}}/warehouse/valuation

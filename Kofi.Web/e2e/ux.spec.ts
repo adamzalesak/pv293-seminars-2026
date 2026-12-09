@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('the cart drawer opens from the toast and changes quantities', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?q=Huila')
   await page.getByRole('button', { name: 'Add Kolumbie Huila 250 g to cart' }).click()
   await page.getByRole('button', { name: 'View cart' }).click()
 

@@ -43,7 +43,7 @@ public static class GetProductEndpoint
                 Status = p.Status.ToString(),
                 CanBeSold = p.Status == ProductStatus.Active || p.Status == ProductStatus.Discontinued,
                 CanBeSubscribed = p.Status == ProductStatus.Active,
-                ActiveSubscriptionCount = db.ProductSubscriptions.Count(s => s.ProductId == p.Id && s.IsActive),
+                ActiveSubscriptionCount = p.ActiveSubscriptionCount,
                 RoastedOn = p.RoastedOn,
                 Origin = p.Origin,
                 ImageUrl = p.ImageUrl

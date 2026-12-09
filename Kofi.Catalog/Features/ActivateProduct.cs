@@ -1,3 +1,4 @@
+using Kofi.Catalog.Contracts.Events;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Wolverine.Http;
@@ -8,9 +9,9 @@ namespace Kofi.Catalog.Features;
 public static class ActivateProductEndpoint
 {
     [WolverinePost("/products/{id}/activate"), Authorize(Roles.Administrator), Tags("Products")]
-    public static NoContent Handle([Entity] Product product)
+    public static (NoContent, ProductChangedIntegrationEvent) Handle([Entity] Product product)
     {
         product.Status = ProductStatus.Active;
-        return TypedResults.NoContent();
+        return (TypedResults.NoContent(), product.Changed());
     }
 }

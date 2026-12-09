@@ -4,7 +4,7 @@ import { signIn } from './helpers'
 test('a customer buys coffee and pays for it', async ({ page }) => {
   await signIn(page, 'petra@example.com', 'Customer123!')
 
-  await page.goto('/')
+  await page.goto('/?q=Huila')
   await page.getByRole('button', { name: 'Add Kolumbie Huila 250 g to cart' }).click()
   await page.goto('/?q=Kompakt')
   await page.getByRole('button', { name: 'Add Ruční mlýnek Kompakt to cart' }).click()
@@ -35,7 +35,7 @@ test('a customer buys coffee and pays for it', async ({ page }) => {
 test('a declined payment can be tried again', async ({ page }) => {
   await signIn(page, 'petra@example.com', 'Customer123!')
 
-  await page.goto('/')
+  await page.goto('/?q=Huila')
   await page.getByRole('button', { name: 'Add Kolumbie Huila 250 g to cart' }).click()
   await page.goto('/checkout')
   await page.getByLabel('Full name').fill('Petra Nováková')
