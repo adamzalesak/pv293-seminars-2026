@@ -3,7 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../Kofi.Catalog/Kofi.Catalog.csproj" />
     <ProjectReference Include="../Kofi.Search/Kofi.Search.csproj" />
-    <ProjectReference Include="../Kofi.Warehouse/Kofi.Warehouse.csproj" />
+    <ProjectReference Include="../Kofi.Warehouse.Contracts/Kofi.Warehouse.Contracts.csproj" />
     <ProjectReference Include="../Kofi.Ordering/Kofi.Ordering.csproj" />
     <ProjectReference Include="../Kofi.Subscriptions/Kofi.Subscriptions.csproj" />
     <ProjectReference Include="../Kofi.Marketing/Kofi.Marketing.csproj" />
@@ -17,6 +17,7 @@
     <PackageReference Include="WolverineFx.RuntimeCompilation" Version="7.0.0-rc.7" />
     <PackageReference Include="WolverineFx.EntityFrameworkCore" Version="7.0.0-rc.7" />
     <PackageReference Include="WolverineFx.Postgresql" Version="7.0.0-rc.7" />
+    <PackageReference Include="WolverineFx.RabbitMQ" Version="7.0.0-rc.7" />
     <PackageReference Include="WolverineFx.FluentValidation" Version="7.0.0-rc.7" />
     <PackageReference Include="WolverineFx.Http.FluentValidation" Version="7.0.0-rc.7" />
   </ItemGroup>

@@ -1,8 +1,10 @@
 # KoFI
 
-KoFI remains one deployable system. Catalog, Warehouse, Ordering,
-Subscriptions and Marketing own their models and database schemas; Search
-keeps an OpenSearch index built from Catalog and Warehouse. A module
+KoFI has two deployables (ADR-0016): the shop in the cloud (`Kofi`) and the
+warehouse in the hall (`Kofi.Warehouse`), joined by RabbitMQ. Catalog,
+Ordering, Subscriptions and Marketing own their models and database schemas
+in the shop; Search keeps an OpenSearch index built from Catalog and
+Warehouse; the warehouse has its own database. A module
 references another module's Contracts assembly, never its implementation.
 Contracts contain plain records only, in three folders: `Queries/` (what the
 module answers, with the answer), `Commands/` (what it can be asked to do)
@@ -21,7 +23,7 @@ stock, created by Warehouse when Catalog publishes
 with the purchase price of a unit.
 
 Warehouse is event sourced (ADR-0014). Every product has a stream of
-movements in Marten, schema `warehouse` (`mt_events`, `mt_streams`): it
+movements in Marten, in the warehouse's own database (`mt_events`, `mt_streams`): it
 starts with `StockCounted` and goes on with `StockReceived`, `StockReserved`,
 `StockReleased` and `ShelfLocationChanged`. The product is folded from its
 events: a decision returns an event, `Apply` returns the next state. The
@@ -32,7 +34,8 @@ events and rebuilt from them on startup; `GET /warehouse/stock` and
 stock at a weighted average purchase price at any moment since the stream
 began; `GET /warehouse/products/{id}/stock-outs` tells when and for how long
 a product was sold out. Both fold the events when asked. Marten also keeps
-Wolverine's messages, for every module, in schema `wolverine`.
+the warehouse's Wolverine messages; the shop keeps its own in PostgreSQL,
+schema `wolverine`.
 
 Every command, query and event is a Wolverine handler (ADR-0011). Each handler
 runs in its own transaction against its own module's DbContext, together with
@@ -43,7 +46,8 @@ own transaction, and changes it only by a command message. A web order is saved 
 reserve its goods (`ReserveStock`) and the answer confirms the order (`New`,
 confirmation e-mail) or rejects it (`Rejected`). Only an order that is `New`
 can be paid. The administrator's added item is reserved at once, with
-`InvokeAsync(ReserveStock)` in Warehouse's own transaction; a cancelled order
+`InvokeAsync(ReserveStock)` in Warehouse's own transaction (over RabbitMQ,
+see below); a cancelled order
 or a removed item sends `ReturnStock`. External card charges and e-mails are
 outside any rollback.
 
@@ -136,8 +140,9 @@ your PATH (the .NET SDK from Homebrew), add the SDK directory to PATH, e.g.
 `export PATH="$(brew --prefix dotnet)/libexec:$PATH"`, or install the CLI
 from https://get.aspire.dev.
 
-Aspire starts PostgreSQL, OpenSearch (about half a gigabyte of memory), the
-external payment-provider stand-in, MailPit, the API and the web client. Local development uses HTTP. The provider is
+Aspire starts PostgreSQL, OpenSearch (about half a gigabyte of memory),
+RabbitMQ, the warehouse service, the external payment-provider stand-in,
+MailPit, the API and the web client. Local development uses HTTP. The provider is
 not part of KoFI. Without SMTP configuration, e-mails are logged.
 
 | Role | Email | Password |
@@ -203,6 +208,26 @@ product detail stays with Catalog and asks Warehouse for the stock.
 The separate Contracts assembly contains only the public queries, commands
 and events, as records.
 Kofi remains the composition root.
+
+## Warehouse service
+
+`Kofi.Warehouse` runs as its own process with its own database
+(`warehousedb`) and keeps its endpoints (stock, restock, shelf location, valuation,
+stock-outs); it checks the shop's tokens with the same signing key. Everything
+the shop sends the warehouse (its commands and queries, and
+`ProductCreatedIntegrationEvent`) goes to the `warehouse` queue in RabbitMQ;
+the warehouse publishes its events to the `warehouse-events` exchange, bound
+to the shop's `shop` queue, and Wolverine hands each event to every handler of
+it. The outbox on both sides
+keeps messages while the broker or the other side is away.
+
+The handlers and the code that sends did not change: `InvokeAsync` to the
+warehouse waits for the reply over RabbitMQ (ADR-0017). It waits one second;
+the question expires with it. Without an answer the product detail
+returns `stockQuantity: null` (unknown, not sold out) and adding an item to
+an order answers 503; the listing comes from the search index and shows the
+stock the warehouse last announced. A web order is saved either way and is
+confirmed once the warehouse is back.
 
 ## Tests and solution folders
 
