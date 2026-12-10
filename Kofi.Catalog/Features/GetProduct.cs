@@ -1,5 +1,4 @@
 using Kofi.Catalog.Persistence;
-using Kofi.Warehouse.Contracts.Queries;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Wolverine.Http;
@@ -13,7 +12,8 @@ public record ProductDetail
     public required string Name { get; init; }
     public required string Description { get; init; }
     public required decimal Price { get; init; }
-    public required int StockQuantity { get; init; }
+    // Null when the warehouse did not answer: unknown, not sold out.
+    public required int? StockQuantity { get; init; }
     public required bool IsActive { get; init; }
     public required string Status { get; init; }
     public required bool CanBeSold { get; init; }
@@ -55,7 +55,7 @@ public static class GetProductEndpoint
             return TypedResults.NotFound();
         }
 
-        var stock = await bus.InvokeAsync<AvailableStock>(new GetAvailableStock([detail.Id]), ct);
-        return TypedResults.Ok(detail with { StockQuantity = stock.Of(detail.Id) });
+        var stock = await StockLevels.Of(bus, [detail.Id], ct);
+        return TypedResults.Ok(detail with { StockQuantity = stock?.Of(detail.Id) });
     }
 }

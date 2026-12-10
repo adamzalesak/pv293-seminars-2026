@@ -1,6 +1,6 @@
 # ADR-0001: KoFI will be one deployable system
 
-**Status:** Accepted (Seminar 1)
+**Status:** Accepted (Seminar 1), amended by [ADR-0016](0016-the-warehouse-runs-on-site-as-a-separate-service.md)
 
 ## Context
 

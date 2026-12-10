@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -8,13 +8,16 @@
 
   <ItemGroup>
     <ProjectReference Include="../Kofi.Common/Kofi.Common.csproj" />
+    <ProjectReference Include="../Kofi.ServiceDefaults/Kofi.ServiceDefaults.csproj" />
     <ProjectReference Include="../Kofi.Warehouse.Contracts/Kofi.Warehouse.Contracts.csproj" />
     <ProjectReference Include="../Kofi.Catalog.Contracts/Kofi.Catalog.Contracts.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
+    <PackageReference Include="Scalar.AspNetCore" Version="2.16.10" />
     <PackageReference Include="WolverineFx.Marten" Version="7.0.0-rc.7" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" Version="7.0.0-rc.7" />
+    <PackageReference Include="WolverineFx.FluentValidation" Version="7.0.0-rc.7" />
+    <PackageReference Include="WolverineFx.RabbitMQ" Version="7.0.0-rc.7" />
     <PackageReference Include="Marten.Newtonsoft" Version="10.0.0-rc.5" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

@@ -7,7 +7,9 @@
 // module. Since seminar 7 Wolverine carries the messages between modules
 // (ADR-0010, ADR-0011); since seminar 8 Warehouse keeps its stock as events
 // in Marten (ADR-0014). Since seminar 9 the Search module answers from an
-// OpenSearch index (ADR-0015).
+// OpenSearch index (ADR-0015). Since seminar 9 the warehouse runs in the
+// hall as a service of its own, with its own database, and talks to the shop
+// through RabbitMQ (ADR-0016, ADR-0017).
 //
 // Two views of level 3: "modules" shows how the modules work together,
 // "technical" shows the project structure and shared references without
@@ -59,7 +61,7 @@ model {
 
     api = container 'Kofi' {
       technology 'ASP.NET Core 10'
-      description 'One deployable: the host and six modules'
+      description 'The shop in the cloud: the host and five modules'
 
       host = component 'Kofi' {
         technology 'ASP.NET Core, Wolverine'
@@ -84,21 +86,6 @@ model {
       }
       host -> catalog.impl 'composes'
       catalog.impl -> common 'references'
-
-      warehouse = module 'Warehouse' {
-        description 'Available stock'
-        impl = component 'Kofi.Warehouse' {
-          technology 'C# / Marten'
-          description 'Stock as events, reservations and the warehouse schema'
-        }
-        contracts = component 'Kofi.Warehouse.Contracts' {
-          technology 'Records: queries, commands, events'
-          description 'What other modules may use'
-        }
-        impl -> contracts 'implements'
-      }
-      host -> warehouse.impl 'composes'
-      warehouse.impl -> common 'references'
 
       search = module 'Search' {
         description 'Finding products: text, typos, filters with counts'
@@ -158,16 +145,44 @@ model {
       subscriptions.impl -[call]-> ordering.contracts 'requests orders and customers'
       subscriptions.impl -[call]-> catalog.contracts 'asks about products'
       ordering.impl -[call]-> catalog.contracts 'gets product details and sale eligibility'
-      ordering.impl -[call]-> warehouse.contracts 'reserves stock'
-      catalog.impl -[call]-> warehouse.contracts 'reads the stock of a product'
+      ordering.impl -[call]-> warehouse.contracts 'reserves stock (over RabbitMQ)'
+      catalog.impl -[call]-> warehouse.contracts 'reads the stock of a product (request/reply over RabbitMQ)'
       search.impl -[event]-> catalog.contracts 'handles ProductChanged; indexes the snapshot'
-      search.impl -[event]-> warehouse.contracts 'handles StockLevelChanged; indexes the stock'
-      warehouse.impl -[event]-> catalog.contracts 'handles ProductCreated; starts the stock'
-      ordering.impl -[event]-> warehouse.contracts 'handles StockReserved and StockUnavailable; confirms or rejects the order'
+
       ordering.impl -[call]-> marketing.contracts 'validates coupons'
       marketing.impl -[event]-> subscriptions.contracts 'handles SubscriptionActivated; issues a referral code'
       catalog.impl -[event]-> subscriptions.contracts 'handles subscription events; tracks active subscriptions for popular sorting'
       marketing.impl -[event]-> ordering.contracts 'handles OrderPaid; records the coupon use'
+    }
+
+    warehouse = container 'Kofi.Warehouse' {
+      technology 'ASP.NET Core, Wolverine, Marten'
+      description 'The warehouse in the hall: stock as events, reservations; a deployable of its own'
+      impl = component 'Kofi.Warehouse' {
+        technology 'C# / Marten'
+        description 'Stock as events, reservations, the warehouse endpoints'
+      }
+      contracts = component 'Kofi.Warehouse.Contracts' {
+        technology 'Records: queries, commands, events'
+        description 'What the shop may send and receive'
+      }
+      impl -> contracts 'implements'
+    }
+
+    broker = container 'Message broker' {
+      technology 'RabbitMQ'
+      description 'In the cloud; carries messages between the shop and the warehouse'
+      style {
+        shape queue
+      }
+    }
+
+    warehouseDb = container 'Warehouse database' {
+      technology 'PostgreSQL 17'
+      description 'Events, documents and messages of the warehouse'
+      style {
+        shape cylinder
+      }
     }
 
     web = container 'Kofi.Web' {
@@ -188,15 +203,21 @@ model {
 
     db = container 'Database' {
       technology 'PostgreSQL 17'
-      description 'One schema per module'
+      description 'One schema per module of the shop, and its messages'
       style {
         shape cylinder
       }
     }
 
     web -> api 'calls' 'JSON over HTTPS'
+    web -> warehouse 'restocks, moves shelves, values the stock' 'JSON over HTTPS'
     catalog.impl -> db 'owns the catalog schema; reads subscriptions schema once at startup' 'SQL (EF Core)'
-    warehouse.impl -> db 'owns the warehouse schema; keeps the messages of every module' 'SQL (Marten)'
+    warehouse.impl -> warehouseDb 'owns its events, documents and messages' 'SQL (Marten)'
+    warehouse.impl -> broker 'listens to its queue; publishes its events' 'AMQP'
+    api -> broker 'sends to the warehouse; listens to its events' 'AMQP'
+    warehouse.impl -[event]-> catalog.contracts 'handles ProductCreated; starts the stock'
+    ordering.impl -[event]-> warehouse.contracts 'handles StockReserved and StockUnavailable; confirms or rejects the order'
+    search.impl -[event]-> warehouse.contracts 'handles StockLevelChanged; indexes the stock'
     search.impl -> index 'writes and queries the products index' 'JSON over HTTP'
     ordering.impl -> db 'owns the ordering schema' 'SQL (EF Core)'
     subscriptions.impl -> db 'owns the subscriptions schema' 'SQL (EF Core)'
@@ -231,13 +252,13 @@ views {
 
   view modules of api {
     title 'KoFI — modules and how they work together (C4 L3)'
-    include catalog, search, warehouse, ordering, subscriptions, marketing
+    include catalog, search, ordering, subscriptions, marketing, warehouse.contracts
     autoLayout TopBottom
   }
 
   view technical of api {
     title 'KoFI — project structure and shared references (C4 L3, technical)'
-    include host, common, catalog.impl, catalog.contracts, search.impl, warehouse.impl, warehouse.contracts, ordering.impl, ordering.contracts, subscriptions.impl, subscriptions.contracts, marketing.impl, marketing.contracts
+    include host, common, catalog.impl, catalog.contracts, search.impl, ordering.impl, ordering.contracts, subscriptions.impl, subscriptions.contracts, marketing.impl, marketing.contracts
     exclude * -[call]-> *
     exclude * -[event]-> *
     autoLayout TopBottom

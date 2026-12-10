@@ -3,7 +3,6 @@ using System.Reflection;
 using FluentValidation;
 using JasperFx.CodeGeneration;
 using JasperFx.Core;
-using JasperFx.Events;
 using Kofi.Auth;
 using Kofi.Catalog.Contracts.Events;
 using Kofi.Common.Middleware;
@@ -18,9 +17,9 @@ using Kofi.Services;
 using Kofi.Subscriptions.Application.Features.Subscriptions.ProcessDueDeliveries;
 using Kofi.Subscriptions.Contracts.Events;
 using Kofi.Subscriptions.Domain.Subscriptions;
+using Kofi.Warehouse.Contracts.Commands;
 using Kofi.Warehouse.Contracts.Events;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Scalar.AspNetCore;
@@ -32,6 +31,7 @@ using Wolverine.Http;
 using Wolverine.Http.FluentValidation;
 using Wolverine.Persistence;
 using Wolverine.Postgresql;
+using Wolverine.RabbitMQ;
 
 namespace Kofi;
 
@@ -62,7 +62,8 @@ public static class HostRegistration
         return builder;
     }
 
-    public static WebApplicationBuilder AddKofiMessaging(this WebApplicationBuilder builder, IEnumerable<Assembly> assemblies)
+    public static WebApplicationBuilder AddKofiMessaging(this WebApplicationBuilder builder, string connectionString,
+        IEnumerable<Assembly> assemblies)
     {
         // Wolverine's spans and metrics in the Aspire dashboard: a message
         // handled after the commit stays in the trace of the request that sent it.
@@ -109,8 +110,10 @@ public static class HostRegistration
                 opts.Discovery.IncludeAssembly(assembly);
             }
 
-            // The messages themselves are kept by Marten (see Warehouse), in the
-            // wolverine schema; EF handlers write their outbox rows there too.
+            // The messages themselves are kept in the wolverine schema; EF
+            // handlers write their outbox rows there too. Until the warehouse
+            // moved out, its Marten kept them.
+            opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
             // Every handler that touches a module's DbContext runs in its own
             // transaction, together with the messages it sends.
             opts.UseEntityFrameworkCoreTransactions();
@@ -123,6 +126,26 @@ public static class HostRegistration
             opts.PublishDomainEventsFromEntityFrameworkCore<AggregateRoot>(a => a.DomainEvents);
             // A typed HTTP client is built by a factory the generated code cannot inline.
             opts.CodeGeneration.AlwaysUseServiceLocationFor<IPaymentGatewayClient>();
+
+            // The warehouse runs elsewhere (ADR-0016): what it is asked or told
+            // goes to its queue in RabbitMQ, and its events come to ours. The
+            // handlers and the code that sends do not change: InvokeAsync
+            // waits for the reply from the warehouse instead of a local handler.
+            opts.UseRabbitMq(new Uri(builder.Configuration.GetConnectionString("rabbit") ?? "amqp://localhost"))
+                .AutoProvision()
+                .BindExchange("warehouse-events").ToQueue("shop");
+            opts.Publish(rule =>
+            {
+                rule.MessagesFromAssembly(typeof(ReserveStock).Assembly);
+                rule.Message<ProductCreatedIntegrationEvent>();
+                rule.ToRabbitQueue("warehouse");
+            });
+            // Wolverine hands each event from this queue to every handler of it.
+            opts.ListenToRabbitQueue("shop");
+            // A message to the warehouse is stored with the change that sends it
+            // and leaves after the commit, even if the broker is away for a while.
+            opts.Policies.UseDurableOutboxOnAllSendingEndpoints();
+            opts.Policies.UseDurableInboxOnAllListeners();
 
             // A message waits in the database until its handler is done, so a
             // crash does not lose it.
@@ -147,10 +170,6 @@ public static class HostRegistration
             // Someone else saved the same data first: run again at once, with
             // the data read afresh. This holds for InvokeAsync too.
             opts.OnException<DbUpdateConcurrencyException>()
-                .Or<EventStreamUnexpectedMaxEventIdException>()
-                .Or<ExistingStreamIdCollisionException>()
-                .Or<PostgresException>(e => e is { SqlState: PostgresErrorCodes.UniqueViolation, TableName: "mt_events" }
-                    or { SqlState: "MT003" })
                 .RetryWithCooldown(50.Milliseconds(), 100.Milliseconds(), 250.Milliseconds());
             // Anything else, an outage for instance, is tried again later, each
             // time waiting twice as long; after the last try the message waits

@@ -21,12 +21,27 @@ var opensearch = builder.AddContainer("opensearch", "opensearchproject/opensearc
     .WithEnvironment("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
     .WithHttpHealthCheck("/_cluster/health");
 
+// The broker between the shop and the warehouse. It runs in the cloud with
+// the shop; while the hall is offline, the warehouse's messages wait in its outbox.
+var rabbit = builder.AddRabbitMQ("rabbit").WithManagementPlugin();
+
+// The warehouse as a service of its own, with its own database. Locally it
+// shares the PostgreSQL server; in the hall it would have its own.
+var warehousedb = postgres.AddDatabase("warehousedb");
+builder.AddDotnetProject("warehouse", "../Kofi.Warehouse/Kofi.Warehouse.csproj")
+    .WithReference(warehousedb)
+    .WithReference(rabbit)
+    .WaitFor(warehousedb)
+    .WaitFor(rabbit);
+
 var api = builder.AddDotnetProject("api", "../Kofi/Kofi.csproj")
     .WithReference(db)
     .WithReference(mail)
     .WithReference(payments)
+    .WithReference(rabbit)
     .WithEnvironment("ConnectionStrings__opensearch", opensearch.GetEndpoint("http"))
     .WaitFor(db)
+    .WaitFor(rabbit)
     .WaitFor(opensearch);
 
 // The provider calls the shop back after every payment decision.

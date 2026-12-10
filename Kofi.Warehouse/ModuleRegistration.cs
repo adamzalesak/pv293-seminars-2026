@@ -21,8 +21,8 @@ public static class ModuleRegistration
         moduleAssemblies.Add(typeof(ModuleRegistration).Assembly);
 
         // Warehouse keeps its stream of movements and its reservations in
-        // Marten, in its own schema of the same PostgreSQL (ADR-0014). Marten
-        // also keeps Wolverine's messages for the whole application.
+        // Marten, in its own database (ADR-0014, ADR-0016). Marten also keeps
+        // the warehouse's Wolverine messages.
         services.AddMarten(options =>
             {
                 options.Connection(connectionString);

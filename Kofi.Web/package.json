@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "api:fetch": "curl -sf ${API_URL:-http://localhost:5276}/openapi/v1.json | python3 -m json.tool > openapi.json",
+    "api:fetch": "python3 fetch-openapi.py",
     "api:gen": "orval",
     "typecheck": "tsc -b --noEmit",
     "e2e": "playwright test"

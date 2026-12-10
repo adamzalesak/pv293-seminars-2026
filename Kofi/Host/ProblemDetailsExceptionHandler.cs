@@ -3,9 +3,7 @@ using Kofi.Common.Abstractions;
 using Kofi.Common.Domain;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using JasperFx.Events;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Wolverine.Persistence;
 
 namespace Kofi.Host;
@@ -58,18 +56,18 @@ public class ProblemDetailsExceptionHandler(
             // Someone else saved this aggregate after we loaded it. Retrying the
             // whole command could repeat its side effects, so the caller reloads
             // and decides again.
-            DbUpdateConcurrencyException or EventStreamUnexpectedMaxEventIdException
-                // A product's stream started by someone else at the same moment.
-                or ExistingStreamIdCollisionException
-                // Two movements written to one product's stream at once: the
-                // stream version is unique, so the second one is refused
-                // (MT003 is Marten's own "the stream moved on").
-                or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, TableName: "mt_events" }
-                or PostgresException { SqlState: "MT003" } => new ProblemDetails
+            DbUpdateConcurrencyException => new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
                 Title = "Changed meanwhile",
                 Detail = "The data changed after it was loaded. Reload it and try again.",
+            },
+            // The warehouse did not answer in time (ADR-0016).
+            TimeoutException => new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Warehouse unreachable",
+                Detail = "The warehouse did not answer. Try again in a moment.",
             },
             _ => new ProblemDetails
             {

@@ -11,8 +11,11 @@ export interface ProductDetail {
   description: string;
   /** @pattern ^-?(?:0|[1-9]\d*)(?:\.\d+)?$ */
   price: number | string;
-  /** @pattern ^-?(?:0|[1-9]\d*)$ */
-  stockQuantity: number | string;
+  /**
+     * @nullable
+     * @pattern ^-?(?:0|[1-9]\d*)$
+     */
+  stockQuantity: number | string | null;
   isActive: boolean;
   status: string;
   canBeSold: boolean;
